@@ -83,9 +83,8 @@ namespace FireDrill.Runtime
                 platformName ??= Config.App.Platform;
                 if (platformName == "mobile") Mobile = MobileRuntimeConfig.Load(Config.Directory);
                 Map = BootstrapOptions.MapSource?.Invoke(Config, Mobile) ?? new ConfigFloorMapSource(Config, Mobile?.Alignment);
-                // Every module still reads Config.Graph. A converted floor map must replace it there first.
-                if (!ReferenceEquals(Map.Graph, Config.Graph))
-                    throw new ConfigException("floor map", "a map source other than zone_graph.json is not wired into the modules yet");
+                // Every module reads Config.Graph and Config.Scenario: a registered floor map replaces them there.
+                if (!ReferenceEquals(Map.Graph, Config.Graph) || Map.Scenario != null) Config.UseFloorMap(Map.Graph, Map.Scenario);
             }
             catch (Exception e)
             {
@@ -103,7 +102,7 @@ namespace FireDrill.Runtime
             if (Font.GetOSInstalledFontNames().Contains(rt.Ui.FallbackOsFont))
                 signFont = Font.CreateDynamicFontFromOSFont(rt.Ui.FallbackOsFont, rt.Ui.FontSamplingPt);
             var presentation = BootstrapOptions.Presentation ?? Mobile?.Presentation ?? ScenePresentation.Visible;
-            Building = SceneBuilder.Build(Map.Graph, rt.Scene, transform, signFont, presentation);
+            Building = SceneBuilder.Build(Map.Graph, rt.Scene, transform, signFont, presentation, Map.DoorGapSnapM);
 
             var engine = new FireEngine();
             Platform = PlatformRegistry.Create(platformName, new PlatformContext
@@ -173,7 +172,7 @@ namespace FireDrill.Runtime
             var fireGo = new GameObject("Fire");
             fireGo.transform.SetParent(fx.transform, false);
             FireView = fireGo.AddComponent<FireVfx>();
-            FireView.Init(Config.Graph, Config.Scenario.Fire.OriginZone, engine, rt);
+            FireView.Init(Config.Graph, Config.Scenario.Fire.OriginZone, engine, rt, Map.FirePos);
             Body = fx.AddComponent<BodyEffects>();
             Body.Init(Platform, rt);
             Audio = fx.AddComponent<AudioFx>();

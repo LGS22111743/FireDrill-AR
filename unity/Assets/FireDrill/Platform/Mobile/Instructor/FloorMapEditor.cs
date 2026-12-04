@@ -41,6 +41,8 @@ namespace FireDrill.Platform.Mobile.Instructor
         /// <summary>NPC ids to register when no scenario is checked (the template scenario's NPCs, so a scenario
         /// made from this map keeps their names). Empty = npc_1, npc_2, ...</summary>
         public string[] npcIdHints = Array.Empty<string>();
+        /// <summary>Template NPCs that head for the elevator: training then needs an elevator_button object.</summary>
+        public string[] elevatorNpcHints = Array.Empty<string>();
         /// <summary>Back to the app's start menu; null hides the button (stand-alone instructor build).</summary>
         public Action onMenu;
 
@@ -340,7 +342,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             if (FloorMapGeometry.SignedArea(poly) <= 0) { feedback = "Corners are in a line. Tap the corners around the zone."; return; }
             var type = ZoneTypes[zoneType];
             string id = NextId($"z_{Snake(type)}_", draft.Zones.Select(z => z.Id));
-            draft.Zones.Add(new FloorZone { Id = id, Type = type, Name = $"{type} {id.Substring(id.LastIndexOf('_') + 1)}", Polygon = poly, CeilingH = ceiling });
+            draft.Zones.Add(new FloorZone { Id = id, Type = type, Name = FloorMapScenario.DefaultZoneName(type, id), Polygon = poly, CeilingH = ceiling });
             zonePoints.Clear();
             Changed();
             feedback = $"Saved {id} ({FloorMapGeometry.SignedArea(poly):F1} m2). Rename it or tap the next zone.";
@@ -509,6 +511,8 @@ namespace FireDrill.Platform.Mobile.Instructor
             if (string.IsNullOrEmpty(draft.Fire.OriginZone)) missing.Add("fire zone");
             if (StartZone == null) missing.Add("start point");
             if (!draft.Objects.Any(o => o.Kind == ObjectKind.Document)) missing.Add("document (errand)");
+            if (elevatorNpcHints.Length > 0 && !draft.Objects.Any(o => o.Kind == ObjectKind.ElevatorButton))
+                missing.Add($"elevator button ({string.Join(", ", elevatorNpcHints)} heads there)");
             foreach (var id in NpcIds)
                 if (draft.Npcs.All(n => n.Id != id)) missing.Add(id);
             if (!draft.Edges.Any(e => e.Type == EdgeType.Door)) missing.Add("a door");

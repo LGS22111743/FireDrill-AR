@@ -14,8 +14,11 @@ namespace FireDrill.Runtime
         private const float Eps = 1e-3f;
         public const string OccluderShader = "FireDrillWorld/DepthOccluder";
 
+        /// <param name="doorGapSnapM">A doorway centre this far off a wall line of one of its own zones still cuts the gap
+        /// there, if the wall runs along the doorway's wall axis. 0 = exact (zone_graph.json). A registered floor map needs
+        /// it: the jamb midpoint lies inside the real wall, between the outlines of the two rooms.</param>
         public static BuildingView Build(ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Transform parent = null, Font signFont = null,
-                                         ScenePresentation presentation = ScenePresentation.Visible)
+                                         ScenePresentation presentation = ScenePresentation.Visible, float doorGapSnapM = 0f)
         {
             var root = new GameObject("Building_" + graph.Data.BuildingId);
             if (parent != null) root.transform.SetParent(parent, false);
@@ -24,7 +27,7 @@ namespace FireDrill.Runtime
             var mats = new MaterialCache(cfg, presentation);
 
             foreach (var zone in graph.Zones) BuildZone(view, zone, cfg, mats, signFont);
-            BuildWalls(view, graph, cfg, mats);
+            BuildWalls(view, graph, cfg, mats, doorGapSnapM);
             foreach (var edge in graph.Edges.Where(e => e.Type == EdgeType.Door)) BuildDoor(view, graph, edge, cfg, mats);
             foreach (var edge in graph.Edges)
             {
@@ -134,7 +137,8 @@ namespace FireDrill.Runtime
             public Vector2 Dir => (B - A).normalized;
         }
 
-        private static void BuildWalls(BuildingView view, ZoneGraph graph, RuntimeConfig.SceneSettings cfg, MaterialCache mats)
+        private static void BuildWalls(BuildingView view, ZoneGraph graph, RuntimeConfig.SceneSettings cfg, MaterialCache mats,
+                                       float doorGapSnapM)
         {
             var parent = new GameObject("Walls").transform;
             parent.SetParent(view.transform, false);
@@ -160,7 +164,7 @@ namespace FireDrill.Runtime
                     var lintels = new List<(float a, float b)>();
                     foreach (var edge in graph.Edges)
                     {
-                        var gap = GapOn(seg, edge);
+                        var gap = GapOn(seg, zone.Id, edge, doorGapSnapM);
                         if (gap == null) continue;
                         keep = Subtract(keep, gap.Value);
                         if (edge.Type == EdgeType.Door && cfg.DoorTopM < seg.Height) lintels.Add(gap.Value);
@@ -186,12 +190,20 @@ namespace FireDrill.Runtime
             return hi - lo > Eps ? (lo, hi) : ((float, float)?)null;
         }
 
-        /// <summary>Gap an edge (door or opening) cuts into <paramref name="seg"/>, or null when not on it.</summary>
-        private static (float a, float b)? GapOn(Seg seg, Edge edge)
+        /// <summary>Gap an edge (door or opening) cuts into <paramref name="seg"/> (a wall of zone <paramref name="zoneId"/>),
+        /// or null when not on it. Off the wall line by more than Eps, only a wall of one of the edge's own zones that runs
+        /// along the edge's wall axis gets the gap, and only within <paramref name="snap"/>.</summary>
+        private static (float a, float b)? GapOn(Seg seg, string zoneId, Edge edge, float snap)
         {
             var c = new Vector2(edge.Center.X, edge.Center.Z);
             var d = seg.Dir;
-            if (Mathf.Abs(Cross(d, c - seg.A)) > Eps) return null;
+            float off = Mathf.Abs(Cross(d, c - seg.A));
+            if (off > Eps)
+            {
+                if (off > snap || (zoneId != edge.From && zoneId != edge.To)) return null;
+                bool alongX = Mathf.Abs(d.x) >= Mathf.Abs(d.y);
+                if (alongX != (edge.WallAxis == WallAxis.X)) return null;
+            }
             float t = Vector2.Dot(c - seg.A, d);
             if (t < -Eps || t > seg.Length + Eps) return null;
             float h = edge.Width / 2f;

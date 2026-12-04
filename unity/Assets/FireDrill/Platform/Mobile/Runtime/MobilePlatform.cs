@@ -199,8 +199,22 @@ namespace FireDrill.Platform.Mobile
             foreach (var e in _map.Graph.Edges)
             {
                 if (e.Type != EdgeType.Door) continue;
-                var half = e.WallAxis == WallAxis.X ? new Vector3(e.Width / 2f, 0, 0) : new Vector3(0, 0, e.Width / 2f);
-                var c = new Vector3(e.Center.X, 0, e.Center.Z);
+                Vector3 left, right;
+                float lintel = top;
+                if (_map.TryGetDoorFrame(e.Id, out var jl, out var jr, out var topY))
+                {
+                    // Registered map: the jamb points and lintel as the instructor tapped them, not the axis-aligned doorway.
+                    left = new Vector3(jl.X, jl.Y, jl.Z);
+                    right = new Vector3(jr.X, jr.Y, jr.Z);
+                    lintel = topY;
+                }
+                else
+                {
+                    var half = e.WallAxis == WallAxis.X ? new Vector3(e.Width / 2f, 0, 0) : new Vector3(0, 0, e.Width / 2f);
+                    var c = new Vector3(e.Center.X, 0, e.Center.Z);
+                    left = c - half;
+                    right = c + half;
+                }
                 var line = new GameObject("Outline_" + e.Id).AddComponent<LineRenderer>();
                 line.transform.SetParent(_outlines.transform, false);
                 line.useWorldSpace = false;
@@ -208,7 +222,7 @@ namespace FireDrill.Platform.Mobile
                 line.sharedMaterial = mat;
                 line.startWidth = line.endWidth = w;
                 line.positionCount = 4;
-                line.SetPositions(new[] { c - half, c + half, c + half + Vector3.up * top, c - half + Vector3.up * top });
+                line.SetPositions(new[] { left, right, new Vector3(right.x, lintel, right.z), new Vector3(left.x, lintel, left.z) });
             }
             _outlines.SetActive(false);
         }

@@ -19,6 +19,16 @@
 - 모바일 추적 입력 뼈대: TrackedBuildingSpace는 세션별 단조 나노초 시각과 월드 카메라 자세를 받아 건물 좌표로 제공한다. 추적 상실 후에는 새 프레임과 정렬 확인이 모두 필요하다. Bootstrap은 추적·정렬 정지 사유를 한 번에 갱신하고, 정지 중 구역·자세 샘플 및 탈출 판정을 보류한다. Runtime과 PlayMode 어셈블리는 Roslyn으로 컴파일했다. 새 복구 테스트는 Unity 라이선스 오류 198로 실행 전 중단(out/tracking.log).
 - 다음 연결 지점: 실제 모바일 플랫폼에서 ARCore 세션마다 TrackedBuildingSpace를 생성해 Space로 노출한다. 촬영 시각과 대응하는 자세를 Observe에 전달하고 프레임 중단·추적 상실 시 LoseTracking을 호출한다. A·B 정렬 및 독립 문틀 교관 확인 뒤 ConfirmAlignment를 호출한다. 현재 이 공급자와 화면은 아직 없고 S26 APK 실측 전이다.
 - 남은 실기: 케이스 확보, 0단계 광학/중단·자세, 0b 손 깊이 실험. 모바일 카메라·렌즈·손 추론은 아직 미구현이다. 기존 마커 APK는 이 검수에 사용하지 않는다.
+### 등록 지도로 훈련 (12/04)
+
+- **목표가 바뀐 점 (12/04 사용자)**: 착용 케이스가 생겼다. 시험은 항상 S26으로 하고, 착용 보행 시연이 다시 기준이다. 위치에 따라 화면이 바뀌고 손으로 상호작용해야 한다(SPEC_MOBILE). PC 데모는 엔진 바탕이다. 이번 일은 그 4단계 중 1단계다: ① 등록 지도로 훈련 ② 본 앱 착용 모드 ③ 손 상호작용 ④ 실기 검수(M0b 손, M2 보행 30cm).
+- **한 일**: 본 앱 훈련이 저장된 층 지도(`files/floormap/floor_map.json`)로 돈다. 시나리오는 템플릿 `scenario.json`과 지도에서 만든다(`Core/FloorMap/FloorMapScenario.cs`, 규칙은 SPEC_MOBILE 4.3 "훈련 시나리오"). `RegisteredFloorMapSource`(`Runtime/World/FloorMapSource.cs`)가 지도를 읽어 구역 그래프·시나리오·A·B·문틀·화점을 주고, `Bootstrap`이 `ConfigSet.UseFloorMap`으로 모든 모듈의 그래프와 시나리오를 바꾼다. A·B는 지도의 A(원점)·B(0, baseline)다. 임시 A·B [6,13]–[4,13]은 "Demo building (test)" 버튼에서만 쓴다.
+- **세부**: 문 중심이 벽 속에 있어도 양쪽 방 벽에 틈을 낸다(`floor_map.door_gap_snap_m` 0.4). 정렬 확인 윤곽은 등록한 문틀 두 점과 `top_y`로 그린다. 불은 교관이 찍은 `fire.pos`에 난다. 대사·목표의 301호·302호 실습실은 등록 구역 이름으로 바뀐다(`floor_map.text_replace`). `go_elevator` NPC(준호)가 있으면 엘리베이터 버튼 등록이 필요하다(편집기 "still needed"에도 표시). 엘리베이터 버튼은 벽 속에 있어도 등록 구역을 쓴다.
+- **메뉴**: 시작할 때 저장 지도를 훈련용으로 변환해 본다. 준비되면 "Training (this floor)"에 출발·서류·화점 구역 이름을 보여 주고, 아니면 버튼을 막고 빠진 항목(출발점·서류·발화 구역·NPC 위치·엘리베이터 버튼)을 보여 준다. 이 층에 없는 기물 종류, 기본 이름 그대로인 구역은 알림으로 나온다.
+- **서버**: 등록 건물 id는 서버 DB에 없어서 세션 생성이 404 → 오프라인으로 계속한다(요원 화면·LLM 대사 없음, 캐시 대사만). 필요하면 후속으로 지도를 서버에 올린다.
+- **검증**: 예시 `contracts/examples/floor_map.sample_floor.json`(방 사이 벽 0.2m, 문 중심이 벽 속)으로 시험한다. pytest 116/116(예시 지도 스키마·참조 검사 1건 추가), Hub 환경 컴파일 `error CS` 0, EditMode 179/179(`out/editmode.xml`, 새 `FloorMapScenarioTests` 8건), PlayMode 39/39(`out/playmode.xml`, PC 회귀 포함, 새 2건). 새 PlayMode 시험: 등록 층으로 모바일 Bootstrap → 3m A·B 정렬 → 등록 문틀 윤곽 → 튜토리얼 대사에 등록 구역 이름 → 벽 속 문 통과로 `DOOR_OPEN` 1회. `ProjectSetup` 뒤 `Build.Mobile` 성공(`out/mobile-build.log`, `unity/Builds/Mobile/FireDrill.apk` 57MB). 폰에는 아직 설치하지 않았다.
+- **아직 아닌 것**: 폰에서 실제로 돌려 보지 않았다. 시연 공간을 아직 이 규칙으로 등록하지 않았다(출발점·서류·발화 구역·NPC 2명·엘리베이터 버튼·출구 필요). 착용 모드(렌즈 합성, 시선·손 선택)와 손 상호작용(잡기·조준·수건)은 다음 단계다. 화면 글자는 여전히 터치용 문구다.
+
 ### 교관 등록을 본 앱에 통합 (11/29, 사람 결정: 별도 앱 대신 본 앱 메뉴)
 
 - **이유**: 교관 앱(`com.firedrill.mobile.instructor`)과 본 앱(`com.firedrill.mobile`)은 앱 ID가 달라 서로의 `persistentDataPath`를 읽지 못한다. 그래서 등록 지도를 본 앱이 읽으려면 같은 앱이어야 한다.
@@ -35,7 +45,7 @@
   - 저장 실패 문구가 머리말에서 잘리지 않게 했다.
   - B 전에 끊긴 새 지도 임시본을 이어서 할 수 있게 고쳤다.
 - **검증**: Hub 환경에서 컴파일 `error CS` 0, EditMode 171/171(`out/launcher-editmode.xml`), PlayMode 37/37(`out/launcher-playmode.xml`). 빌드 성공(`out/launcher-build.log`, APK 57MB). 23:19에 S26에 `adb install -r`로 설치했고 앱 데이터는 유지했다. 실행 직후 Unity 예외 로그는 없었다. 폰 화면이 꺼져 있어 **메뉴 화면과 등록 화면은 아직 사람이 확인하지 않았다**. 독립 검토(3관점 + 반박 검증)에서 확인된 결함 4건은 모두 고쳤다.
-- **아직 아닌 것**: 훈련은 여전히 데모 건물(`zone_graph.json`)과 임시 A–B 2.00m를 쓴다(다음 단계 2). 별도 교관 APK 빌드 스크립트 `BuildFloorInstructor`는 남겨 두었으나 쓰지 않는다. 화면 글자는 IMGUI 영어다.
+- **아직 아닌 것**: 훈련은 여전히 데모 건물(`zone_graph.json`)과 임시 A–B 2.00m를 쓴다(다음 단계 2). → 12/04 해결(위 "등록 지도로 훈련"). 별도 교관 APK 빌드 스크립트 `BuildFloorInstructor`는 남겨 두었으나 쓰지 않는다. 화면 글자는 IMGUI 영어다.
 
 ### S26 정지 상태 정렬 실험
 

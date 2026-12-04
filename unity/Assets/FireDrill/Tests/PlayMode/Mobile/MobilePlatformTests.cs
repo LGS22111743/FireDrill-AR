@@ -8,6 +8,7 @@ using FireDrill.Runtime;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace FireDrill.Tests.Mobile
@@ -18,6 +19,13 @@ namespace FireDrill.Tests.Mobile
     public class MobilePlatformTests
     {
         private static string OutDir => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "out", "playmode", "mobile"));
+        /// <summary>A floor as the phone registers it (contracts/examples): rooms a wall apart, door centres inside the walls.</summary>
+        private static string SampleFloorPath =>
+            Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "contracts", "examples", "floor_map.sample_floor.json"));
+
+        private static IFloorMapSource SampleFloor(ConfigSet config, MobileRuntimeConfig mobile) =>
+            RegisteredFloorMapSource.Open(SampleFloorPath, config, mobile, out var problems, out _)
+            ?? throw new AssertionException(string.Join("\n", problems));
 
         [TearDown]
         public void TearDown()
@@ -125,9 +133,11 @@ namespace FireDrill.Tests.Mobile
             public Pose Camera = new Pose(new Vector3(0, 1.6f, 0), Quaternion.identity);
         }
 
-        private static IEnumerator LaunchMobile(FakeTracking fake, Action<Bootstrap, MobilePlatform> ready)
+        private static IEnumerator LaunchMobile(FakeTracking fake, Action<Bootstrap, MobilePlatform> ready,
+                                                Func<ConfigSet, MobileRuntimeConfig, IFloorMapSource> map = null)
         {
             BootstrapOptions.Reset();
+            BootstrapOptions.MapSource = map;
             BootstrapOptions.Platform = "mobile";
             BootstrapOptions.Offline = true;
             BootstrapOptions.LogDir = OutDir;
@@ -260,6 +270,93 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual("z_lab_302", boot.Config.Graph.ZoneAt(mobile.Head));
             Assert.AreEqual(before, boot.Recorder.Events.Count(e => e.Type == EventTypes.DoorOpen || e.Type == EventTypes.DoorClose));
             Assert.IsFalse(boot.Doors.IsOpen("e_302_door"));
+        }
+
+        // ---- training on a registered floor (SPEC_MOBILE 4.3) -------------
+
+        [Test]
+        public void RegisteredFloor_DoorGapsOpenBothRoomWalls()
+        {
+            var cfg = ConfigSet.Load();
+            var mobileCfg = MobileRuntimeConfig.Load(cfg.Directory);
+            var source = SampleFloor(cfg, mobileCfg);
+            var snapped = SceneBuilder.Build(source.Graph, cfg.Runtime.Scene, null, null, ScenePresentation.DepthOccluder, source.DoorGapSnapM);
+            var exact = SceneBuilder.Build(source.Graph, cfg.Runtime.Scene, null, null, ScenePresentation.DepthOccluder);
+            try
+            {
+                bool Walled(BuildingView v, float x, float z) =>
+                    v.Walls.Any(w => w.GetComponent<Renderer>().bounds.Contains(v.transform.TransformPoint(new Vector3(x, 1f, z))));
+                // e_door_1: jambs at x = 2.1 (inside the wall between the corridor outline x = 2.0 and the room's x = 2.2).
+                Assert.IsTrue(Walled(exact, 2.0f, 2.45f), "exact matching leaves the corridor wall closed");
+                Assert.IsFalse(Walled(snapped, 2.0f, 2.45f), "corridor wall opens at the door");
+                Assert.IsFalse(Walled(snapped, 2.2f, 2.45f), "room wall opens at the door");
+                Assert.IsTrue(Walled(snapped, 2.0f, 4.0f), "the wall stays beside the door");
+                Assert.IsTrue(Walled(snapped, 2.0f, 1.6f), "and on the other side");
+                // e_opening_1 (lobby, 3 m wide) and e_door_4 (exit, wall along x) open their walls too.
+                Assert.IsFalse(Walled(snapped, 0f, 6f));
+                Assert.IsFalse(Walled(snapped, -0.2f, 6f));
+                Assert.IsFalse(Walled(snapped, 1f, 12f));
+                Assert.IsFalse(Walled(snapped, 1f, 12.2f));
+                // Walls with no doorway on them stay whole (room 1's north wall).
+                Assert.IsTrue(Walled(snapped, 2.5f, 5f));
+            }
+            finally
+            {
+                Object.DestroyImmediate(snapped.gameObject);
+                Object.DestroyImmediate(exact.gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_RegisteredFloor_TrainsOnItsZonesAnchorsAndDoors()
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, SampleFloor);
+
+            Assert.AreEqual("sample_floor", boot.Config.Graph.Data.BuildingId);
+            Assert.AreEqual("sample_floor", boot.Config.Scenario.BuildingId);
+            Assert.AreEqual("sample_floor", boot.Config.App.BuildingId, "the session names the registered building");
+            Assert.AreEqual("z_room_3", boot.Config.Scenario.Fire.OriginZone);
+            Assert.AreEqual(new Vector3(6f, 0f, 11f), boot.FireView.transform.localPosition, "fire where the instructor tapped");
+            Assert.IsTrue(boot.Building.Doors.ContainsKey("e_door_1"));
+            Assert.IsFalse(boot.Building.Doors.ContainsKey("e_302_door"), "no demo building left");
+            yield return null;
+
+            // A/B are the map's: A = (0, 0), B = (0, 3).
+            Assert.IsFalse(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)), "2 m is the demo anchors' distance");
+            var worldA = new Vector3(1f, -1.3f, 2f);
+            Assert.IsTrue(mobile.TryAlign(worldA, worldA + new Vector3(3f, 0f, 0f)));
+            Assert.Less(Vector3.Distance(boot.Building.transform.TransformPoint(Vector3.zero), worldA), 1e-3f, "A is the map origin");
+            Assert.Less(Vector3.Distance(boot.Building.transform.TransformPoint(new Vector3(0, 0, 3)), worldA + new Vector3(3f, 0f, 0f)), 1e-3f);
+            // The check outline is the door as registered: jamb points and lintel height.
+            var outline = boot.Building.transform.Find("DoorOutlines/Outline_e_door_1").GetComponent<LineRenderer>();
+            Assert.Less(Vector3.Distance(new Vector3(2.1f, 0f, 2.0f), outline.GetPosition(0)), 1e-4f);
+            Assert.Less(Vector3.Distance(new Vector3(2.1f, 2.05f, 2.9f), outline.GetPosition(2)), 1e-4f);
+            mobile.ConfirmDoorCheck();
+
+            fake.Camera = At(boot, 5f, 2.5f);
+            yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}, paused {boot.Flow.PauseReasons}");
+            Assert.AreEqual("z_room_1", boot.Config.Graph.ZoneAt(mobile.Head));
+
+            // The tutorial names this floor's rooms, not 301호/302호.
+            var line = boot.Ui.GetComponent<UIDocument>().rootVisualElement.Q<Label>("line");
+            yield return Wait(() => !string.IsNullOrEmpty(line.text), 5, () => "no tutorial line");
+            yield return null;
+            Assert.AreEqual("아, 마침 실습실 A에 있구나. 강의실 B에 서류가 있는데 좀 가져다줄래?", line.text);
+
+            // Room (5, 2.45) → corridor (1, 2.45) through e_door_1, whose centre (2.1, 2.45) is inside the wall.
+            for (float x = 5f; x >= 1f; x -= 0.04f)
+            {
+                fake.Camera = At(boot, x, 2.45f);
+                yield return null;
+            }
+            var doorEvents = boot.Recorder.Events.Where(e => e.Type == EventTypes.DoorOpen || e.Type == EventTypes.DoorClose).ToList();
+            Assert.AreEqual(1, doorEvents.Count, string.Join("\n", doorEvents.Select(e => e.ToString())));
+            Assert.AreEqual(EventTypes.DoorOpen, doorEvents[0].Type);
+            Assert.IsTrue(boot.Doors.IsOpen("e_door_1"));
+            Assert.AreEqual("z_corridor_1", boot.Recorder.CurrentZone);
         }
     }
 }

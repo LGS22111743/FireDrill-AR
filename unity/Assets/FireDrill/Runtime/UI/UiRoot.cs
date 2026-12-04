@@ -125,13 +125,18 @@ namespace FireDrill.Runtime
             UiPanel.Show(_ending, state == FlowState.Ending);
             if (state == FlowState.Ending) FillEnding();
             UiPanel.Show(_aborted, state == FlowState.Aborted);
+            // Registered floor: demo place names (301호, 302호 실습실) become this floor's zone names first,
+            // then the handheld key hints become touch hints.
+            var places = _boot.Map?.TextReplace;
+            if (places != null && places.Count > 0) ApplyTouchText(places);
             var replace = _boot.Mobile?.Handheld?.TextReplace;
             if (replace != null && replace.Count > 0) ApplyTouchText(replace);
         }
 
-        /// <summary>Phone handheld: rewrite key hints (E, F, H, T, G, mouse) into touch hints, from mobile_runtime.json.
-        /// Runs after the PC texts are set each frame; the replacements never contain their own sources.</summary>
-        private void ApplyTouchText(System.Collections.Generic.List<System.Collections.Generic.List<string>> replace)
+        /// <summary>Rewrite on-screen texts with [from, to] phrase pairs from mobile_runtime.json: key hints (E, F, H, T,
+        /// G, mouse) into touch hints, and on a registered floor the demo place names into its zone names. Runs after the
+        /// PC texts are set each frame; the replacements never contain their own sources.</summary>
+        private void ApplyTouchText(IReadOnlyList<System.Collections.Generic.List<string>> replace)
         {
             foreach (var label in new[] { _subtitle, _objective, _prompt, _line, _itemHelp, _towelHelp })
             {

@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = ROOT / "contracts" / "schemas"
 CONFIG = ROOT / "unity" / "Assets" / "FireDrill" / "Config"
 EXAMPLE = ROOT / "contracts" / "examples" / "floor_map.demo_3f.json"
+# A floor as the phone registers it: rooms one wall thickness apart, door centres inside the walls (Unity
+# FloorMapScenarioTests and the mobile PlayMode test train on it).
+SAMPLE = ROOT / "contracts" / "examples" / "floor_map.sample_floor.json"
 
 sys.path.insert(0, str(ROOT / "contracts" / "tools"))
 import ref_floor_map as rfm  # noqa: E402
@@ -79,6 +82,19 @@ def test_conversion_reproduces_demo_zone_graph(fm):
             assert a == b, f"{where}: {a!r} != {b!r}"
 
     same(zg, expected, "$")
+
+
+def test_sample_floor_is_valid_and_converts():
+    fm = load(SAMPLE)
+    assert not errors(schema("floor_map"), fm)
+    assert rfm.check(fm) == []
+    zg = rfm.to_zone_graph(fm)
+    assert not errors(schema("zone_graph"), zg)
+    # The door centre is the jamb midpoint, inside the 0.2 m wall: off both room outlines.
+    door = next(e for e in zg["edges"] if e["id"] == "e_door_1")
+    assert door["center"] == [2.1, 2.45] and door["wall_axis"] == "z" and math.isclose(door["width"], 0.9)
+    assert rfm.zone_at(fm, 2.1, 2.45) is None
+    assert rfm.anchor_clearance(fm, 1.0) == []  # every doorway can serve as the independent check after A/B
 
 
 def test_door_needs_handle_top_and_state(fm):

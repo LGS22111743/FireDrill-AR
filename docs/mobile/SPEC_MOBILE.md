@@ -88,6 +88,27 @@
 - 시나리오가 요구하는 구역·문·기물이 지도에 없거나 참조가 끊기면 저장하지 않고 교관에게 누락 항목을 표시한다.
 - 편집은 임시본에 하고, 참조 검증을 통과하면 교체 저장한다. 실패하면 기존 판본을 유지한다.
 
+#### 훈련 시나리오 — 등록 지도에서 만든다 (2026-12-04)
+
+훈련은 저장된 층 지도로 한다. 시나리오 파일을 따로 쓰지 않고 템플릿 `scenario.json`(데모 시나리오)과 지도에서 만든다(`Core/FloorMap/FloorMapScenario.cs`). 장소가 아닌 것(시각, 단서, 대화 노드, NPC 이름·성격·행동)은 템플릿을 쓰고, 장소는 모두 지도에서 가져온다.
+
+| 시나리오 필드 | 값 |
+| --- | --- |
+| `id` | 템플릿 그대로(`app_config.scenario_id`와 같아야 한다) |
+| `building_id` | 지도의 `building_id`. 세션 요청도 이 건물 이름으로 한다. 서버가 모르는 건물이면 404 → 오프라인으로 계속한다 |
+| `player_spawn`, `retry_spawn` | 위치는 교관의 출발점(Start 도구), 방향(yaw)은 템플릿 |
+| `fire` | `origin_zone`은 지도의 발화 구역, 시각은 템플릿. 불은 지도의 `fire.pos`에 표시한다(없으면 구역 중심) |
+| `initial_doors` | 없음. 문마다 등록한 `door_open`을 쓴다 |
+| `door_events` | 템플릿 발화 구역의 문에 걸린 사건은 등록 발화 구역의 **모든 문**에 같은 시각으로 건다. 다른 문의 사건, 그리고 발화 구역에 문이 없을 때의 사건은 빼고 메뉴에 알린다 |
+| `blocked_edges`, `tuning_targets` | 없음. 템플릿의 장소 이름이라 옮길 수 없다(튜닝 목표는 `fire.json` 검사용) |
+| `tutorial` | 심부름 기물은 지도의 `document`, 돌아올 구역은 출발 구역. 노드와 제한 시간은 템플릿 |
+| `npcs` | 템플릿 NPC마다 같은 id의 등록 위치·구역을 쓴다. `go_elevator` NPC가 있으면 `elevator_button` 기물이 있어야 한다 |
+
+- **훈련 전 검사**: 시작 메뉴가 같은 변환을 미리 해 본다. 출발점·서류·발화 구역·NPC 위치·엘리베이터 버튼 중 빠진 것이 있으면 "Training (this floor)" 버튼을 막고 빠진 항목을 보여 준다. 다음은 알림만 한다: 템플릿에 있고 이 층에 없는 기물 종류, 쓰지 않는 문 사건, 기본 이름 그대로인 구역(대사에 그 이름이 나온다). "Demo building (test)"은 데모 건물과 `mobile_runtime.json`의 임시 A·B로 훈련한다(시험용).
+- **정렬**: A·B는 지도의 A(원점)와 B(`[0,0,baseline_m]`)다. 정렬 뒤 확인 윤곽은 등록한 문틀 두 점과 `top_y`로 그린다.
+- **벽 틈**: 등록 지도의 문 중심(문틀 중점)은 실제 벽 속에 있어서 양쪽 방 다각형의 변 위에 있지 않다. 그래서 문 양쪽 구역의 벽 가운데 문 축과 같은 방향이고 `mobile_runtime.json` `floor_map.door_gap_snap_m`(0.4m) 안에 있는 벽에 문 너비만큼 틈을 낸다. PC(`zone_graph.json`)는 지금처럼 변 위에 정확히 있는 문만 쓴다.
+- **대사·목표 문구**: 템플릿 문구의 장소 이름(301호, 302호 실습실)은 `floor_map.text_replace`로 이 층의 구역 이름으로 바꾼다. 자리 표시는 `{return_zone}`(출발 구역), `{errand_zone}`(서류가 있는 구역), `{fire_zone}`(발화 구역)이다.
+
 ### 4.4 정렬 [확정]
 
 1. 저장된 층 지도를 연다.
@@ -220,7 +241,8 @@
 | `IAimSource { bool TryGetAimRay(out Ray) }` | `Runtime/Contracts/` | 구현됨 (PC는 화면 중앙 유지) |
 | `IArFrameSource` — 실시간·녹화 재생·시뮬레이션이 같은 시각·자세·변환·유효성 제공 | `Platform/Mobile/` | 예정 |
 | 모바일 플랫폼 팩터리 `PlatformRegistry.Register("mobile", …)` | `Platform/Mobile/` | 예정 |
-| `floor_map.schema.json` + 변환기(`floor_map` → `zone_graph`) | `contracts/schemas/`, Core | 예정. **계약 추가**라 이 문서와 같은 커밋에서 만든다 |
+| `floor_map.schema.json` + 변환기(`floor_map` → `zone_graph`) | `contracts/schemas/`, `Core/FloorMap/` | 구현됨 (11/28). 명세서 반영 대기 내용은 `contracts/README.md` |
+| `IFloorMapSource`(구역 그래프·시나리오·A·B·문틀·화점) — `ConfigFloorMapSource`(데모 건물), `RegisteredFloorMapSource`(등록 지도), `FloorMapScenario`(4.3 시나리오 규칙) | `Runtime/World/FloorMapSource.cs`, `Core/FloorMap/` | 구현됨 (12/04, EditMode·PlayMode 시험). 실기 전 |
 | `mobile_lens.json`(렌즈 중심·배율·왜곡, 장착 오프셋) | `Config/` | 예정 |
 | `mobile_probe.json`(기준선 최소, 거리 허용치, 최소 문 높이) | `Config/` | 있음 (정렬 실험 앱) |
 | `mobile_input.json`(손잡이 반경 0.15m·유지 0.5초, 시선 머무름 1.5초, 볼륨 키 길게 누르기 시간) | `Config/` | 예정 |
@@ -260,7 +282,7 @@
 | 8 | 훈련 건물·층 | **지금 정렬 실험을 하는 공간**을 시연에도 쓴다 | 4장, PLAN |
 | 9 | 계획서 | 고쳐 내지 않고 **변경 사유서만 준비** (13장 표 기반) | 13장 |
 
-남은 확인: 케이스 모델명(받으면 `mobile_lens.json` 값 측정), 실험 공간의 구역 구성과 시나리오(발화 구역·NPC 위치·출구) — 데모 건물 `demo_3f`가 아니므로 이 공간의 구역 그래프와 시나리오를 새로 만들어야 한다.
+남은 확인: 케이스 모델명(받으면 `mobile_lens.json` 값 측정), 실험 공간의 구역 구성과 시나리오(발화 구역·NPC 위치·출구) — 데모 건물 `demo_3f`가 아니므로 이 공간의 구역 그래프와 시나리오를 새로 만들어야 한다. (12/04: 구역 그래프와 시나리오는 교관 등록 지도에서 만든다(4.3). 남은 일은 그 공간을 실제로 등록하고 사람이 구성을 확인하는 것이다.)
 
 ## 13. 원안(계획서) 대비 변경 요약
 

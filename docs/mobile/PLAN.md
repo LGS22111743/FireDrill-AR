@@ -41,6 +41,7 @@ PC 8단계(다듬기)는 이와 별도로 계속한다. PC 데모는 폰 시연�
 ## 3. M4 본 앱 통합 작업 목록 (순서대로)
 
 0. **훈련 공간 데이터**: 시연 공간(정렬 실험 공간, 결정 11/24)의 구역 그래프와 시나리오(발화 구역, NPC 2명 위치, 출구, 가상 기물 위치)를 새로 만든다. 교관 등록 결과에서 변환하되, 먼저 평면 스케치로 사람이 구성을 확인한다. PC 데모의 `demo_3f`는 그대로 둔다.
+   - 12/04 코드 경로 완료: 본 앱 훈련이 저장된 층 지도로 돈다. 시나리오는 템플릿 `scenario.json`과 지도에서 만든다(SPEC_MOBILE 4.3 "훈련 시나리오"). 남은 일: 시연 공간을 실제로 등록하고(출발점·서류·발화 구역·NPC 2명·엘리베이터 버튼·출구), 사람이 구성을 확인하고, 폰에서 끝까지 돌려 본다.
 1. **계약**: `floor_map.schema.json`, `diag_event.schema.json`, `mobile_lens.json`, `mobile_input.json` 스키마. SPEC 14장(또는 승인된 SPEC_MOBILE 10장)과 같은 커밋에서.
 2. **Core**: 층 지도 → 구역 그래프 변환기, 두 점 정렬 계산, 관측 시각 타이머, 문 통과 판정. EditMode 시험 먼저.
 3. **모바일 플랫폼**: `Platform/Mobile` 어셈블리, `PlatformRegistry.Register("mobile")`, ARCore 세션 → `TrackedBuildingSpace`, `IPlayerRig`(카메라 → 머리), `IArFrameSource`(실시간·재생·가짜).

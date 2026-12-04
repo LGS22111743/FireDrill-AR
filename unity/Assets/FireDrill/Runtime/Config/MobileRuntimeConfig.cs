@@ -19,6 +19,18 @@ namespace FireDrill.Runtime
         public DoorCrossingSettings DoorCrossing { get; set; }
         public CameraSettings Camera { get; set; }
         public HandheldSettings Handheld { get; set; }
+        /// <summary>Training on the instructor's registered floor map (SPEC_MOBILE 4.3).</summary>
+        public FloorMapSettings FloorMap { get; set; }
+
+        public sealed class FloorMapSettings
+        {
+            /// <summary>A doorway centre this close to a wall line cuts its gap there (m). Registered jamb points lie
+            /// inside the real wall, between the outlines of the two rooms.</summary>
+            public float DoorGapSnapM { get; set; }
+            /// <summary>Phrase replacements [template text, this floor] applied before the handheld ones.
+            /// {return_zone} = start zone, {errand_zone} = zone of the document, {fire_zone} = fire zone (registered names).</summary>
+            public System.Collections.Generic.List<System.Collections.Generic.List<string>> TextReplace { get; set; }
+        }
 
         public sealed class CameraSettings
         {

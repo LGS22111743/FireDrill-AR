@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using FireDrill.Core;
@@ -15,7 +16,9 @@ namespace FireDrill.Platform.Mobile.Instructor
     /// <summary>
     /// Start menu of the phone app (SPEC_MOBILE 3 ①–③). Scene 0 of the mobile build holds only this object; the
     /// build script makes that scene (no hand-made scenes, 명세서 16.2).
-    ///  - Training loads Bootstrap.unity (scene <see cref="TrainingScene"/>).
+    ///  - Training loads Bootstrap.unity (scene <see cref="TrainingScene"/>) on the saved floor map: the menu converts
+    ///    it first (RegisteredFloorMapSource) and lists what is still missing, so training never starts on a map it
+    ///    cannot use. "Demo building" trains in zone_graph.json with the A/B of mobile_runtime.json (test only).
     ///  - Floor registration builds an AR session and the instructor editor here at run time. It is the same app as
     ///    training (decision 11/29), so training can read the map it saves under persistentDataPath/floormap.
     /// The editor's Menu button reloads this scene, which drops its AR session before training makes its own.
@@ -27,9 +30,12 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         Camera menuCamera;
         MobileRuntimeConfig mobile;
-        string configDir, error, mapError;
+        string configDir, error, mapError, floorMapPath;
         FloorMap saved;
         bool hasDraft;
+        /// <summary>The saved map converted for training, or null; problems say why not, notes what it leaves out.</summary>
+        RegisteredFloorMapSource trainingMap;
+        List<string> trainingProblems = new List<string>(), trainingNotes = new List<string>();
 
         void Start()
         {
@@ -45,11 +51,43 @@ namespace FireDrill.Platform.Mobile.Instructor
             }
             catch (Exception e) { error = "config: " + e.Message; }
             var store = new FloorMapStore(Path.Combine(Application.persistentDataPath, "floormap"));
+            floorMapPath = store.CurrentPath;
             saved = store.LoadCurrent(out mapError);
             hasDraft = File.Exists(store.DraftPath);
+            if (mobile != null && saved != null) CheckTrainingMap();
         }
 
-        void StartTraining() => SceneManager.LoadScene(TrainingScene);
+        /// <summary>Same conversion Bootstrap will run, done here so the instructor sees what is missing before training.</summary>
+        void CheckTrainingMap()
+        {
+            try
+            {
+                trainingMap = RegisteredFloorMapSource.Open(floorMapPath, ConfigSet.Load(configDir), mobile,
+                                                            out trainingProblems, out trainingNotes);
+            }
+            catch (Exception e)
+            {
+                trainingMap = null;
+                trainingProblems = new List<string> { "config: " + e.Message };
+            }
+            foreach (var p in trainingProblems) Debug.Log("[FireDrill] floor map not ready: " + p);
+            foreach (var n in trainingNotes) Debug.Log("[FireDrill] floor map note: " + n);
+        }
+
+        /// <summary>Training on the saved floor map (registered = true) or in the demo building (test).</summary>
+        void StartTraining(bool registered)
+        {
+            string path = floorMapPath;
+            BootstrapOptions.MapSource = registered
+                ? (config, mob) =>
+                {
+                    var source = RegisteredFloorMapSource.Open(path, config, mob, out var problems, out _);
+                    return source ?? throw new ConfigException("floor map", string.Join("; ", problems));
+                }
+                : (Func<ConfigSet, MobileRuntimeConfig, IFloorMapSource>)null;
+            Debug.Log("[FireDrill] training " + (registered ? $"on the saved floor map ({saved?.BuildingId} v{saved?.Version})" : "in the demo building"));
+            SceneManager.LoadScene(TrainingScene);
+        }
 
         void StartRegistration()
         {
@@ -60,8 +98,10 @@ namespace FireDrill.Platform.Mobile.Instructor
                 var problem = settings.Problem();
                 if (problem != null) { error = problem; return; }
                 // The template scenario's NPC ids, so a scenario made from this map keeps their names and personas.
-                var npcIds = FireDrillJson.Deserialize<Scenario>(Text("scenario.json")).Npcs.Select(n => n.Id).ToArray();
-                BuildEditor(settings, npcIds);
+                var template = FireDrillJson.Deserialize<Scenario>(Text("scenario.json"));
+                var npcIds = template.Npcs.Select(n => n.Id).ToArray();
+                var elevatorNpcs = template.Npcs.Where(n => n.InitialAction == NpcAction.GoElevator).Select(n => n.Id).ToArray();
+                BuildEditor(settings, npcIds, elevatorNpcs);
             }
             catch (Exception e)
             {
@@ -71,7 +111,7 @@ namespace FireDrill.Platform.Mobile.Instructor
         }
 
         /// <summary>AR Session, XR Origin (plane and raycast managers) and the editor, like MobilePlatform.BuildArRig.</summary>
-        void BuildEditor(InstructorSettings settings, string[] npcIds)
+        void BuildEditor(InstructorSettings settings, string[] npcIds, string[] elevatorNpcs)
         {
             var sessionGo = new GameObject("AR Session");
             sessionGo.AddComponent<ARSession>();
@@ -113,6 +153,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             editor.view = cam;
             editor.settings = settings;
             editor.npcIdHints = npcIds;
+            editor.elevatorNpcHints = elevatorNpcs;
             editor.onMenu = () => SceneManager.LoadScene(MenuScene);
             Debug.Log("[FireDrill] floor registration started from the menu");
             enabled = false; // the editor draws from here on
@@ -127,16 +168,33 @@ namespace FireDrill.Platform.Mobile.Instructor
             GUI.skin.box.wordWrap = true;
             GUI.skin.label.wordWrap = true;
 
-            GUI.Box(new Rect(20, 20, w - 40, 150), "FireDrill phone\n\n" + MapLine() +
-                    "\nTraining still runs in the demo building; the registered map is not used by training yet.");
-            if (error != null) GUI.Label(new Rect(24, 175, w - 48, 60), error);
+            string text = "FireDrill phone\n\n" + MapLine() + TrainingLine();
+            if (error != null) text += "\n\n" + error;
+            GUI.Box(new Rect(20, 20, w - 40, h - 190), text);
             if (mobile != null)
             {
-                float bw = (w - 60) / 2;
-                if (GUI.Button(new Rect(20, h - 140, bw, 110), "Training")) StartTraining();
-                if (GUI.Button(new Rect(40 + bw, h - 140, bw, 110), "Floor registration\n(instructor)")) StartRegistration();
+                float bw = (w - 80) / 3;
+                GUI.enabled = trainingMap != null;
+                if (GUI.Button(new Rect(20, h - 150, bw, 120), "Training\n(this floor)")) StartTraining(registered: true);
+                GUI.enabled = true;
+                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "Demo building\n(test)")) StartTraining(registered: false);
+                if (GUI.Button(new Rect(60 + 2 * bw, h - 150, bw, 120), "Floor registration\n(instructor)")) StartRegistration();
             }
             GUI.matrix = matrix;
+        }
+
+        string TrainingLine()
+        {
+            if (saved == null) return "";
+            const int max = 4;
+            string Lines(List<string> list) => string.Join("\n", list.Take(max).Select(x => "- " + x)) +
+                                               (list.Count > max ? $"\n- ... {list.Count - max} more" : "");
+            string notes = trainingNotes.Count > 0 ? "\nLeft out on this floor:\n" + Lines(trainingNotes) : "";
+            if (trainingMap == null) return "\n\nNot ready for training. Fix in Floor registration:\n" + Lines(trainingProblems) + notes;
+            var plan = trainingMap.Plan;
+            var graph = trainingMap.Graph;
+            return $"\n\nReady for training: start in {graph.Zone(plan.StartZone).Name}, document in {graph.Zone(plan.ErrandZone).Name}, " +
+                   $"fire in {graph.Zone(plan.Scenario.Fire.OriginZone).Name}." + notes;
         }
 
         string MapLine()

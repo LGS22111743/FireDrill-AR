@@ -83,7 +83,9 @@ namespace FireDrill.Runtime
             var button = graph.Zones.SelectMany(z => z.Objects ?? new List<BuildingObject>()).FirstOrDefault(o => o.Kind == ObjectKind.ElevatorButton);
             if (button != null)
             {
-                var lobby = graph.Zone(graph.ZoneAt(button.Pos) ?? setup.HomeZone);
+                // The zone that lists the button: a registered button sits on the real wall, often outside every outline.
+                var lobby = graph.Zones.FirstOrDefault(z => z.Objects?.Contains(button) == true)
+                            ?? graph.Zone(graph.ZoneAt(button.Pos) ?? setup.HomeZone);
                 var c = Centroid(lobby);
                 var b = new Vector3(button.Pos.X, 0, button.Pos.Z);
                 _elevatorSpot = b + (c - b).normalized * 0.6f;
