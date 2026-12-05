@@ -415,7 +415,10 @@ namespace FireDrill.Runtime
             Audio.SetSpray(Items.IsSpraying);
             _sprayStream.enabled = Items.IsSpraying;
             if (!Items.IsSpraying) return;
-            var start = hand != null ? ray.origin : camera.transform.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f));
+            // A hand ray starts at the hand; a ray from the eye (no hand, or a platform falling back to the screen centre)
+            // starts at a nozzle held lower right.
+            bool fromHand = hand != null && (ray.origin - camera.transform.position).sqrMagnitude > 1e-4f;
+            var start = fromHand ? ray.origin : camera.transform.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f));
             _sprayStream.SetPosition(0, _sprayStream.transform.InverseTransformPoint(start));
             _sprayStream.SetPosition(1, _sprayStream.transform.InverseTransformPoint(end));
         }

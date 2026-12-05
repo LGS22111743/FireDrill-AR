@@ -19,6 +19,18 @@
 - 모바일 추적 입력 뼈대: TrackedBuildingSpace는 세션별 단조 나노초 시각과 월드 카메라 자세를 받아 건물 좌표로 제공한다. 추적 상실 후에는 새 프레임과 정렬 확인이 모두 필요하다. Bootstrap은 추적·정렬 정지 사유를 한 번에 갱신하고, 정지 중 구역·자세 샘플 및 탈출 판정을 보류한다. Runtime과 PlayMode 어셈블리는 Roslyn으로 컴파일했다. 새 복구 테스트는 Unity 라이선스 오류 198로 실행 전 중단(out/tracking.log).
 - 다음 연결 지점: 실제 모바일 플랫폼에서 ARCore 세션마다 TrackedBuildingSpace를 생성해 Space로 노출한다. 촬영 시각과 대응하는 자세를 Observe에 전달하고 프레임 중단·추적 상실 시 LoseTracking을 호출한다. A·B 정렬 및 독립 문틀 교관 확인 뒤 ConfirmAlignment를 호출한다. 현재 이 공급자와 화면은 아직 없고 S26 APK 실측 전이다.
 - 남은 실기: 케이스 확보, 0단계 광학/중단·자세, 0b 손 깊이 실험. 모바일 카메라·렌즈·손 추론은 아직 미구현이다. 기존 마커 APK는 이 검수에 사용하지 않는다.
+### 손 상호작용 (12/06, 4단계 중 3단계)
+
+- **한 일**: 명세 6장 표의 손 입력을 본 앱에 붙였다(SPEC_MOBILE 6.4). 판정은 엔진 없는 `Core/Hands/HandInteraction.cs`(EditMode 시험 8건), 연결은 `Platform/Mobile/Hands/MobileHands.cs`(`HandProbe`가 관측마다 `Observed` 이벤트로 랜드마크·손바닥 건물 좌표·손 방향 광선을 넘긴다).
+  - 쥐기(손가락 3개 이상 접힘) 시작 순간 손바닥 0.4m 안의 가장 가까운 기물 → 줍기(`Grab`), 경보기·엘리베이터 버튼 → `Use`, 수도는 2초 쥐고 있으면 `Use`(수건 적시기).
+  - 수건을 든 손이 카메라 바로 앞(얼굴)에 0.5초 → 수건 착용, 착용 중 손이 떨어져 보이기 0.5초 → 벗기.
+  - 소화기를 든 채 빈 곳에서 쥐기 → 분사, 조준은 손 방향(`MobilePlatform`이 `IAimSource` 구현, 손이 없으면 화면 중앙). 손 보고가 0.25초 끊기면 분사 중단.
+  - 대화 선택지: `HandProbe`의 검지 광선·엄지검지 맞대기를 `ChoiceGazeInput.Hand`에 연결(시선 1.5초와 둘 중 먼저).
+  - 수치는 `mobile_input.json` `hand_interaction`(스키마 갱신, `contracts/README.md` 기록). 착용 문구도 실제 동작(주먹 쥐기 분사, 엄지·검지 맞대기 선택)에 맞췄다.
+- **사람이 정할 것**: 분사 방아쇠를 "쥐기"로 한 것([제안]), 명세에 없는 가방 꺼내기·내려놓기·NPC 말 걸기 동작.
+- **검증**: Hub 환경 컴파일 `error CS` 0, pytest 116/116(스키마 검사 포함), EditMode 187/187(새 `HandInteractionTests` 8건: 쥐기 판정, 가장 가까운 기물 한 번만, 손 깊이 없으면 안 잡음, 경보기 사용, 수도 2초, 손 상실·관측 끊김, 소화기 분사, 수건 얼굴), PlayMode 42/42(새 1건: 손 조준·분사는 손 보고가 살아 있을 때만, 없으면 화면 중앙). `Build.Mobile` 성공(APK 54.8MB). 폰 미설치.
+- **아직 아닌 것**: MediaPipe·ARCore 깊이는 폰에서만 돌아서 손 판정은 합성 랜드마크로만 시험했다. 실기에서 `grab_curl_ratio`·`near_face_span`·`grab_radius_m`을 맞춰야 한다(M0b 손 실험과 같이).
+
 ### 본 앱 착용 모드 (12/06, 4단계 중 2단계)
 
 - **한 일**: `mobile_runtime.wearable.enabled`(기본 참)면 본 앱이 A·B 터치 정렬 뒤 착용 절차로 간다(SPEC_MOBILE 5.4): 교관 화면 "Wear" → 렌즈 합성(좌우 복제·왜곡, UI도 합성) → 케이스 장착 후 **볼륨 + 짧게** → 선 키 3초(카메라 높이 − `mobile_lens.mount_offset_m`) → 착용한 채 독립 문틀 확인(볼륨 + 맞음 / 볼륨 − 어긋남 → 교관 화면, A·B 다시) → 안내(실패 연출·천천히 걷기·볼륨 2초 중단) → 볼륨 + → 튜토리얼. 코드는 `Platform/Mobile/Runtime/MobilePlatform.Wearable.cs`, 안내 상자 스타일 `UI/Resources/FireDrillUI/WearPrompt.uss`.

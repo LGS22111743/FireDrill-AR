@@ -178,7 +178,7 @@
 - 착용 중에는 개발자 오버레이와 교관 화면(IMGUI)을 그리지 않는다. 화면 글자는 `wearable.text_replace`(보행·손·시선 안내)로 바꾼다. 대화 선택지는 시선 1.5초 또는 손 누름(6장)이고, 일시정지·착용 확인 중에는 받지 않는다. 일시정지 띠는 사유별 문구(추적 상실·재정렬·교관·서버)를 쓴다.
 - 머리 높이 오프셋: 착용 모드는 `mobile_lens.json`의 `mount_offset_m`, 핸드헬드 시연은 `mobile_runtime.rig.mount_offset_m`.
 - 렌즈 값 조정: 정렬 뒤 "Tune lenses, wear"를 누르면 착용 화면에서 볼륨 키로 조정하고(볼륨 − 길게 = 저장), 이어서 착용 단계로 간다.
-- [확인 필요] 6장 표에 **가방에서 꺼내기(PC Z/X), 내려놓기(PC G), NPC 말 걸기(PC E)**의 착용 동작이 없다. 지금 착용 글자는 말 걸기를 "가까이서 손으로 쥐기"로 쓰고, 꺼내기·내려놓기는 키 표시만 지운다. 손 상호작용 단계에서 정한다.
+- [확인 필요] 6장 표에 **가방에서 꺼내기(PC Z/X), 내려놓기(PC G), NPC 말 걸기(PC E)**의 착용 동작이 없다. 지금 착용 글자는 말 걸기를 "가까이서 손으로 쥐기"로 쓰고, 꺼내기·내려놓기는 키 표시만 지운다. 손 동작(6.4)으로 아직 구현하지 않았다. 사람이 정해야 한다.
 
 ## 6. 입력
 
@@ -210,6 +210,23 @@
 
 - 실제 문의 개폐 자체는 감지하지 않는다. 훈련자가 **등록된 문 폭 안에서** 한쪽 구역에서 반대쪽 구역으로 넘어가면 `DOOR_OPEN`을 남기고 화재 엔진에서도 열린 문으로 본다(SPEC 10장 Quest 규칙 유지).
 - 같은 문을 중복 토글하지 않도록 현재 문 상태와 통과 방향을 본다. 재정렬 직후의 위치 점프는 통과로 보지 않는다.
+
+### 6.4 손 동작 판정 (2026-12-06 구현, 실기 확인 전)
+
+6장 표의 손 입력을 이렇게 판정한다. 수치는 `mobile_input.json`의 `hand_interaction`(스키마 `mobile_input.schema.json`), 판정은 `Core/Hands/HandInteraction.cs`(EditMode 시험), 연결은 `Platform/Mobile/Hands/MobileHands.cs`.
+
+| 동작 | 판정 |
+| --- | --- |
+| 쥐기 | 영상 속 손가락 끝–손목 길이 / 손가락 뿌리–손목 길이가 `grab_curl_ratio`(1.1) 아래인 손가락이 `min_curled_fingers`(3)개 이상. 풀림은 `release_curl_ratio`(1.3)로 판정(떨림 방지) |
+| 기물 잡기·사용 | 쥐기가 **시작되는 순간** 손바닥(깊이로 구한 건물 좌표)에서 `grab_radius_m`(0.4) 안의 가장 가까운 기물. 집을 수 있는 것은 `Grab`, 경보기·엘리베이터 버튼은 `Use`. 손에 깊이가 없으면 위치를 모르므로 잡지 않는다 |
+| 수도(수건 적시기) | 수도에서 시작한 쥐기를 `pc.faucet_hold_s`(2초) 유지하면 `Use`. 손이 반경을 벗어나면 취소 |
+| 수건 코·입 | 수건을 든 상태에서 손이 카메라 바로 앞(손목–가운데 손가락 뿌리 길이가 영상 폭의 `near_face_span` 0.35 이상)에 `towel_hold_s`(0.5초) 있으면 `TowelToggle`(착용). 착용 중 손이 보이는데 떨어져 있기를 0.5초 하면 벗기 |
+| 소화기 | 소화기를 든 채 **기물이 없는 곳에서 쥐기** = 분사. 조준은 손바닥에서 손목→가운데 손가락 뿌리 방향(`IAimSource`). 손 보고가 `observation_max_gap_s` 넘게 끊기면 분사 중단 |
+| 선택지 | 검지 방향 광선으로 가리키고 엄지·검지 맞대기(기존 `HandProbe` 포인터), 또는 시선 1.5초 |
+
+- [제안] 분사 방아쇠를 "쥐기"로 정했다. 6장은 조준(손이 가리키는 방향)과 손 상실 시 중단만 정하고 분사 시작 조건은 정하지 않았다. 손만 보여도 분사하면 걷다가 소화기를 낭비하므로 실제 소화기 손잡이처럼 쥘 때만 분사한다.
+- 손이 얼굴 가까이에 있으면 후면 카메라에 크게 보인다는 가정이다. 너무 가까우면 손 인식이 끊길 수 있으므로 실기에서 `near_face_span`을 맞춘다.
+- 가방에서 꺼내기·내려놓기·NPC 말 걸기는 아직 없다(5.4 [확인 필요]).
 
 ## 7. 진행 상태 머신 (SPEC 5장에 추가)
 
@@ -258,14 +275,15 @@
 | `PauseReason` 집합, `GameFlow` 정지 규칙 | `Runtime/Flow/GameFlow.cs` | 구현됨 (EditMode 시험) |
 | `BuildingRoot` 정렬, `BuildingView.ToBuildingPose` | `Runtime/World/BuildingView.cs` | 구현됨 |
 | `TrackedBuildingSpace : ISpaceProvider` — `Observe(ns, pose)`, `LoseTracking()`, `ConfirmAlignment()`, `TryReadHead` | `Runtime/Platform/` | 구현됨, 실기 연결 전 |
-| `IAimSource { bool TryGetAimRay(out Ray) }` | `Runtime/Contracts/` | 구현됨 (PC는 화면 중앙 유지) |
+| `IAimSource { bool TryGetAimRay(out Ray) }` | `Runtime/Contracts/` | 구현됨 (PC는 화면 중앙 유지). 폰: `MobilePlatform`이 손 조준, 손이 없으면 화면 중앙 (12/06) |
 | `IArFrameSource` — 실시간·녹화 재생·시뮬레이션이 같은 시각·자세·변환·유효성 제공 | `Platform/Mobile/` | 예정 |
 | 모바일 플랫폼 팩터리 `PlatformRegistry.Register("mobile", …)` | `Platform/Mobile/` | 예정 |
 | `floor_map.schema.json` + 변환기(`floor_map` → `zone_graph`) | `contracts/schemas/`, `Core/FloorMap/` | 구현됨 (11/28). 명세서 반영 대기 내용은 `contracts/README.md` |
 | `IFloorMapSource`(구역 그래프·시나리오·A·B·문틀·화점) — `ConfigFloorMapSource`(데모 건물), `RegisteredFloorMapSource`(등록 지도), `FloorMapScenario`(4.3 시나리오 규칙) | `Runtime/World/FloorMapSource.cs`, `Core/FloorMap/` | 구현됨 (12/04, EditMode·PlayMode 시험). 실기 전 |
-| `mobile_lens.json`(렌즈 중심·배율·왜곡, 장착 오프셋) | `Config/` | 예정 |
+| `mobile_lens.json`(렌즈 중심·배율·왜곡, 장착 오프셋) | `Config/`, `contracts/schemas/mobile_lens.schema.json` | 구현됨. 장착 오프셋은 착용 모드 머리 높이에 쓴다(5.4). 케이스 실측 전 |
 | `mobile_probe.json`(기준선 최소, 거리 허용치, 최소 문 높이) | `Config/` | 있음 (정렬 실험 앱) |
-| `mobile_input.json`(손잡이 반경 0.15m·유지 0.5초, 시선 머무름 1.5초, 볼륨 키 길게 누르기 시간) | `Config/` | 예정 |
+| `mobile_runtime.json` `wearable`(착용 절차 사용, 짧은 누름 기준, 착용 문구) | `Config/` | 구현됨 (12/06, 5.4). 스키마 없음 |
+| `mobile_input.json`(손잡이 반경 0.15m·유지 0.5초, 시선 머무름 1.5초, 볼륨 키 길게 누르기 시간, 손 동작 `hand_interaction` 6.4) | `Config/`, `contracts/schemas/mobile_input.schema.json` | 구현됨. 손 동작 수치는 실기 전 |
 | 진단 로그 형식 | `contracts/schemas/diag_event.schema.json` | 예정. 평가 계약과 분리 |
 
 `FireDrill.Core`는 계속 UnityEngine을 참조하지 않는다. 두 점 정렬 계산, A·B 검사, 관측 시각 타이머, 문 통과 판정, 층 지도 변환은 Core 또는 엔진 비참조 코드로 두어 EditMode로 시험한다.

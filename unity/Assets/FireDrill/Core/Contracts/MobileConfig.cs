@@ -57,7 +57,19 @@ namespace FireDrill.Core
         public float ObservationMaxGapS { get; set; }
         public float HandMaxAgeS { get; set; }
         public float HandUiDistanceM { get; set; }
+        public HandInteractionSettings HandInteraction { get; set; }
         public ChoiceUi ChoiceUi { get; set; }
+    }
+
+    /// <summary>Worn hand gestures (SPEC_MOBILE 6, 6.4). Input numbers only, like the handle check.</summary>
+    public sealed class HandInteractionSettings
+    {
+        public float GrabCurlRatio { get; set; }
+        public float ReleaseCurlRatio { get; set; }
+        public int MinCurledFingers { get; set; }
+        public float GrabRadiusM { get; set; }
+        public float NearFaceSpan { get; set; }
+        public float TowelHoldS { get; set; }
     }
 
     public sealed class ChoiceUi

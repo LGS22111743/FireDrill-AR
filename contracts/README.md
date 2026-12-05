@@ -140,6 +140,7 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
    - 변환: `width`는 문틀 두 점의 **수평** 거리, `center`는 중점 \[x,z\], `wall_axis`는 두 점 방향에 가까운 축(같으면 x). 좌표는 0.1mm로 반올림.
    - 구역 다각형은 반시계(넓이 양수)여야 한다. 교관 편집기는 찍은 순서와 상관없이 반시계로 저장한다.
    - 교체 저장 조건에 **A·B에서 `minAnchorToDoor` 이상 떨어진 문이 하나 이상**을 넣었다(4.4 4단계 독립 문틀 확인용).
+2. **`mobile_input.json` 손 동작 추가 (2026-12-06, `docs/mobile/SPEC_MOBILE.md` 6.4·10장에 반영함)**: `schemas/mobile_input.schema.json`에 필수 객체 `hand_interaction` {`grab_curl_ratio`, `release_curl_ratio`, `min_curled_fingers`, `grab_radius_m`, `near_face_span`, `towel_hold_s`}. C# `Core/Contracts/MobileConfig.cs` `HandInteractionSettings`. 입력 판정 수치만이고 평가 규칙·표준 로그는 그대로다. SPEC_MOBILE이 승인되면 `docs/SPEC.md`로 옮긴다.
 
 ## 명세서 반영 완료 (2026-11-12)
 

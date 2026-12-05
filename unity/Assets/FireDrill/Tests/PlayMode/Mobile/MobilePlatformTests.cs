@@ -367,6 +367,41 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual("z_corridor_1", boot.Recorder.CurrentZone);
         }
 
+        [UnityTest]
+        public IEnumerator Mobile_HandAim_SpraysOnlyWhileTheHandIsSeen()
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; });
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.ConfirmDoorCheck();
+            fake.Camera = At(boot, 6f, 13f);
+            yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
+            yield return null;
+
+            Assert.AreSame(mobile, boot.Platform.Input as IAimSource);
+            Assert.IsFalse(mobile.SprayHeld);
+            Assert.IsTrue(mobile.TryGetAimRay(out var centre));
+            Assert.Less(Vector3.Angle(mobile.Camera.transform.forward, centre.direction), 0.1f, "no hand: screen centre");
+
+            var aim = new Ray(new Vector3(1f, 1f, 1f), Vector3.right);
+            mobile.SetHandAim(true, aim);
+            Assert.IsTrue(mobile.SprayHeld, "squeezing with the extinguisher");
+            Assert.IsTrue(mobile.TryGetAimRay(out var r));
+            Assert.AreEqual(aim.origin, r.origin);
+            Assert.AreEqual(aim.direction, r.direction);
+            yield return new WaitForSecondsRealtime(mobile.InputConfig.ObservationMaxGapS + 0.15f);
+            Assert.IsFalse(mobile.SprayHeld, "no hand report for observation_max_gap_s: the spray stops");
+            Assert.IsTrue(mobile.TryGetAimRay(out var back));
+            Assert.Less(Vector3.Angle(mobile.Camera.transform.forward, back.direction), 0.1f);
+            mobile.SetHandAim(false, aim);
+            Assert.IsFalse(mobile.SprayHeld, "an open hand only aims");
+            mobile.ClearHandAim();
+            Assert.IsFalse(mobile.HandAimFresh);
+        }
+
         // ---- head case (SPEC_MOBILE 3 ④⑤, 5, 6, 7) ------------------------
 
         private static GameObject Outlines(Bootstrap boot) => boot.Building.transform.Find("DoorOutlines").gameObject;

@@ -61,7 +61,7 @@ namespace FireDrill.Platform.Mobile
         // handheld touch state
         private string _touchTarget;
         private float _touchHeld;
-        private bool _touchFired, _touchOnButton;
+        private bool _touchFired, _touchOnButton, _touchSpray;
         private float _abortHeld;
         private bool _abortFired;
 
@@ -98,7 +98,8 @@ namespace FireDrill.Platform.Mobile
 
         public event Action<Intent> IntentRaised;
         public string FocusedTargetId { get; set; }
-        public bool SprayHeld { get; private set; }
+        /// <summary>Screen held (handheld) or, worn, the hand squeezing the extinguisher (MobilePlatform.Hands.cs).</summary>
+        public bool SprayHeld => _touchSpray || HandSprayHeld;
 
         /// <summary>Intents from the hand, touch or volume-key modules. Dropped while input is disabled (paused).</summary>
         public void Raise(Intent intent)
@@ -261,7 +262,7 @@ namespace FireDrill.Platform.Mobile
 
         private void Update()
         {
-            SprayHeld = false;
+            _touchSpray = false;
             UpdateCaseTouch();
             UpdateWearUi();
             if (_cfg.Handheld.TouchControls && !Wearing) UpdateAbortButton();
@@ -457,7 +458,7 @@ namespace FireDrill.Platform.Mobile
                 return;
             }
             if (_touchOnButton) return;
-            SprayHeld = true; // Bootstrap sprays only while an extinguisher is in hand
+            _touchSpray = true; // Bootstrap sprays only while an extinguisher is in hand
             _touchHeld += Time.deltaTime;
             if (!_touchFired && IsKind(_touchTarget, ObjectKind.Faucet) && _touchHeld >= _rt.Pc.FaucetHoldS)
             {

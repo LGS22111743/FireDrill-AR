@@ -10,6 +10,17 @@ using UnityEngine.XR.ARSubsystems;
 
 namespace FireDrill.Platform.Mobile
 {
+    /// <summary>One hand detection for the gesture logic (Core.Hands.HandInteraction): landmarks and palm in building
+    /// coordinates, plus the world ray along the hand (wrist → middle knuckle) for aiming.</summary>
+    public sealed class HandObservation
+    {
+        public HandFrame Frame;
+        /// <summary>Input on, same alignment generation, not too old, tracking (same test as the handle check).</summary>
+        public bool Fresh;
+        public bool HasAim;
+        public Ray Aim;
+    }
+
     // IHandPointer is the shared contract in FireDrill.Platform.Mobile.Input (wearable display branch).
     public sealed class HandProbe : MonoBehaviour, IHandPointer, IInteractionSource
     {
@@ -47,6 +58,8 @@ namespace FireDrill.Platform.Mobile
         public string configJson, mobileInputJson;
         public Transform building;
         public event Action<Intent> IntentRaised;
+        /// <summary>Every finished detection (found or not), after the handle check.</summary>
+        public event Action<HandObservation> Observed;
         public string FocusedTargetId { get; private set; }
         public void SetHandle(string edge, Vector3 buildingPoint, int alignmentGeneration)
         {
@@ -247,6 +260,26 @@ namespace FireDrill.Platform.Mobile
                     out var target,out _,out _)) SetHandle("probe-door",worldToBuilding.MultiplyPoint3x4(target),generation+1);
             }
             if (log != null) log.WriteLine(JsonUtility.ToJson(row));
+            if (Observed != null) Observed(Snapshot(fresh));
+        }
+        readonly HandObservation observation = new HandObservation();
+        readonly FireDrill.Core.Vec3[] frameLandmarks = new FireDrill.Core.Vec3[21];
+        HandObservation Snapshot(bool fresh)
+        {
+            for (int i=0;i<21;i++) frameLandmarks[i]=new FireDrill.Core.Vec3(row.landmarks[i].x,row.landmarks[i].y,row.landmarks[i].z);
+            FireDrill.Core.Vec3? palm=null;
+            if (row.depthValid)
+            {
+                var c=(row.joints[0]+row.joints[5]+row.joints[17])/3f;
+                palm=new FireDrill.Core.Vec3(c.x,c.y,c.z);
+            }
+            observation.Frame=new HandFrame { Ns=stamp, Found=row.found, Landmarks=frameLandmarks,
+                Aspect=width>0 ? (float)height/width : 1f, Palm=palm };
+            observation.Fresh=fresh;
+            observation.HasAim=row.depthValid && row.depth[9]>0 && (worldJoints[9]-worldJoints[0]).sqrMagnitude>0;
+            if (observation.HasAim)
+                observation.Aim=new Ray((worldJoints[0]+worldJoints[5]+worldJoints[17])/3f,(worldJoints[9]-worldJoints[0]).normalized);
+            return observation;
         }
         bool pendingTap;
         int tapGeneration;
