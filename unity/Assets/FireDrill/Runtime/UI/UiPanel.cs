@@ -37,7 +37,7 @@ namespace FireDrill.Runtime
             host.SetActive(false); // UIDocument builds its tree on enable: set everything first
             var doc = host.AddComponent<UIDocument>();
             doc.panelSettings = panel;
-            doc.visualTreeAsset = Resources.Load<VisualTreeAsset>(ResourceDir + uxml);
+            if (uxml != null) doc.visualTreeAsset = Resources.Load<VisualTreeAsset>(ResourceDir + uxml); // null: built in code
             host.SetActive(true);
 
             var font = UiFont.Load(ui);

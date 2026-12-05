@@ -6,7 +6,9 @@
         "UnityEditor.TestRunner",
         "FireDrill.Core",
         "FireDrill.Runtime",
-        "FireDrill.Platform.Mobile.Runtime"
+        "FireDrill.Platform.Mobile.Runtime",
+        "FireDrill.Platform.Mobile.Input",
+        "FireDrill.Platform.Mobile.Display"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

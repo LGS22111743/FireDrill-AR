@@ -12,12 +12,15 @@ using UnityEngine.XR.ARSubsystems;
 
 namespace FireDrill.Platform.Mobile
 {
-    /// <summary>Phone AR platform (app_config.platform = "mobile", 모바일 명세 4~6장). ARCore session and camera →
+    /// <summary>Phone AR platform (app_config.platform = "mobile", 모바일 명세 4~7장). ARCore session and camera →
     /// <see cref="TrackedBuildingSpace"/>; head = tracked camera − mount offset; walking through a registered door
-    /// width → ToggleDoor. Handheld demo (PLAN 1-1): touching a virtual object grabs or uses it, on-screen buttons
-    /// toggle the towel, drop and abort, holding the screen sprays a held extinguisher, a long volume-key press aborts.
-    /// The hand module (Assembly-CSharp) raises handle checks through <see cref="Raise"/>.</summary>
-    public sealed class MobilePlatform : MonoBehaviour, IPlatform, IPlayerRig, IInteractionSource,
+    /// width → ToggleDoor; a long volume-key press aborts. The instructor aligns A/B by touch with the phone in hand;
+    /// with mobile_runtime.wearable.enabled the phone then goes into the head case and the wearing checks run without
+    /// touch (MobilePlatform.Wearable.cs: lens view, standing height, door check, briefing, gaze choices). Handheld
+    /// view (instructor, or wearable off): touching a virtual object grabs or uses it, on-screen buttons toggle the
+    /// towel, drop and abort, holding the screen sprays a held extinguisher. The hand module (Assembly-CSharp) raises
+    /// handle checks through <see cref="Raise"/>.</summary>
+    public sealed partial class MobilePlatform : MonoBehaviour, IPlatform, IPlayerRig, IInteractionSource,
                                          IPlatformCalibration, IDoorStateConsumer, IContinuousSprayInput
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -108,7 +111,8 @@ namespace FireDrill.Platform.Mobile
 
         // ---- IPlatformCalibration / IDoorStateConsumer ----------------------
 
-        public bool CalibrationDone => _space.Ready && _standing.Done;
+        /// <summary>Aligned, standing height measured and, worn, every wearing check passed with the phone in the case.</summary>
+        public bool CalibrationDone => _space.Ready && _standing.Done && (!_wearable || (Wearing && WearStep == WearStep.Done));
         public string ParticipantCode => _cfg.ParticipantCode;
         public Func<string, bool> IsDoorOpen { private get; set; }
 
@@ -141,6 +145,7 @@ namespace FireDrill.Platform.Mobile
             BuildArRig(ctx.Parent);
             BuildDoorOutlines();
             BuildVolumeAbort();
+            InitWearable(ctx);
         }
 
         /// <summary>AR Session and XR Origin made at run time (no hand-made scenes, 명세서 16.2). The camera stays
@@ -230,10 +235,10 @@ namespace FireDrill.Platform.Mobile
         /// <summary>Either volume key held for abort_hold_s aborts (모바일 명세 5.3), in every state.</summary>
         private void BuildVolumeAbort()
         {
-            var hub = VolumeKeyHub.Get(_input.CaptureVolumeKeys);
-            var abort = gameObject.AddComponent<VolumeAbort>();
-            abort.Init(hub, _input);
-            abort.LongPressed += () => Raise(new Intent(IntentKind.Abort));
+            _hub = VolumeKeyHub.Get(_input.CaptureVolumeKeys);
+            _abort = gameObject.AddComponent<VolumeAbort>();
+            _abort.Init(_hub, _input);
+            _abort.LongPressed += () => Raise(new Intent(IntentKind.Abort));
         }
 
         private void OnFrame(ARCameraFrameEventArgs args)
@@ -257,27 +262,31 @@ namespace FireDrill.Platform.Mobile
         private void Update()
         {
             SprayHeld = false;
-            if (_cfg.Handheld.TouchControls) UpdateAbortButton();
+            UpdateCaseTouch();
+            UpdateWearUi();
+            if (_cfg.Handheld.TouchControls && !Wearing) UpdateAbortButton();
             if (!SessionTracking)
             {
-                if (_space.Tracking || _awaitConfirm) LoseTracking("tracking lost: " + ARSession.notTrackingReason);
+                if (_space.Tracking || _awaitConfirm || _placed) LoseTracking("tracking lost: " + ARSession.notTrackingReason);
                 return;
             }
             var t = _camera.transform;
             long ns = _frameNs ?? (long)(Time.realtimeSinceStartupAsDouble * 1e9);
-            _space.Observe(ns, PoseProbe?.Invoke() ?? new Pose(t.position, t.rotation));
+            var world = PoseProbe?.Invoke() ?? new Pose(t.position, t.rotation);
+            _space.Observe(ns, world);
+            if (Wearing) UpdateWearing(world);
 
             if (!_space.Ready)
             {
-                if (!_awaitConfirm) HandleAlignmentTouch();
+                if (!_awaitConfirm && !_placed && !Wearing) HandleAlignmentTouch();
                 return;
             }
             if (!_space.TryReadHead(out var pose, out long stamp)) return;
             var p = pose.position;
-            _head = new Vec3(p.x, p.y - _cfg.Rig.MountOffsetM, p.z);
+            _head = new Vec3(p.x, p.y - MountOffsetM, p.z);
             var f = pose.rotation * Vector3.forward;
             _forward = new Vec3(f.x, f.y, f.z);
-            _standing.Add(_head.Y, Time.unscaledDeltaTime);
+            if (!_wearable) _standing.Add(_head.Y, Time.unscaledDeltaTime); // worn: measured in the Standing step
 
             if (!InputEnabled)
             {
@@ -291,7 +300,7 @@ namespace FireDrill.Platform.Mobile
                 Debug.Log($"[FireDrill] mobile door crossing {crossing.Value}");
                 IntentRaised?.Invoke(new Intent(IntentKind.ToggleDoor, crossing.Value.EdgeId));
             }
-            if (_cfg.Handheld.TouchControls) HandleWorldTouch();
+            if (_cfg.Handheld.TouchControls && !Wearing) HandleWorldTouch();
         }
 
         private void LoseTracking(string why)
@@ -301,6 +310,8 @@ namespace FireDrill.Platform.Mobile
             _doors.Reset();
             _step = 0;
             _awaitConfirm = false;
+            _placed = false;
+            if (Wearing) WearStep = WearStep.Off; // the trainee stops; the instructor takes the phone out and realigns
             if (_outlines != null) _outlines.SetActive(false);
             ResetTouch();
             _feedback = why;
@@ -311,8 +322,8 @@ namespace FireDrill.Platform.Mobile
         private void HandleAlignmentTouch()
         {
             var touch = Touchscreen.current?.primaryTouch;
-            if (touch == null || !touch.press.wasReleasedThisFrame) return;
-            if (_cfg.Handheld.TouchControls && OnButton(touch.position.ReadValue())) return; // the stop button is not a floor point
+            if (touch == null || !touch.press.wasReleasedThisFrame || _swallowTouch) return;
+            if (OnButton(touch.position.ReadValue())) return; // the stop button is not a floor point
             // Capture at the crosshair, wherever the finger lands: the live A-B hint is measured at the screen centre,
             // and a finger tap on the floor point would hide it and land somewhere else (11/29: 2.73 m vs 2.00 m).
             var pixel = new Vector2(Screen.width / 2f, Screen.height / 2f);
@@ -356,7 +367,8 @@ namespace FireDrill.Platform.Mobile
             _doors.Reset();
             _feedback = "";
             Debug.Log($"[FireDrill] mobile alignment #{_alignment}: A={worldA} B={worldB} A-B={check.BaselineM:F3} m (error {check.BaselineErrorM:+0.000;-0.000} m) root={root.position} yaw={root.rotation.eulerAngles.y:0.0}");
-            if (_cfg.Alignment.RequireDoorConfirm)
+            if (_wearable) Placed(); // wearing checks next: the door check happens in the case (모바일 명세 7장)
+            else if (_cfg.Alignment.RequireDoorConfirm)
             {
                 _awaitConfirm = true;
                 _outlines.SetActive(true);
@@ -413,6 +425,8 @@ namespace FireDrill.Platform.Mobile
         private bool OnButton(Vector2 screen)
         {
             var gui = new Vector2(screen.x, Screen.height - screen.y) / GuiScale;
+            if (OnWearButton(gui)) return true;
+            if (!_cfg.Handheld.TouchControls) return false;
             return TowelRect.Contains(gui) || DropRect.Contains(gui) || Bag1Rect.Contains(gui) || Bag2Rect.Contains(gui) ||
                    AbortRect.Contains(gui);
         }
@@ -432,7 +446,7 @@ namespace FireDrill.Platform.Mobile
             if (touch.press.wasPressedThisFrame)
             {
                 ResetTouch();
-                _touchOnButton = OnButton(pos) || UiFocus;
+                _touchOnButton = OnButton(pos) || UiFocus || _swallowTouch;
                 if (!_touchOnButton) _touchTarget = RaycastTarget(pos);
             }
             if (!touch.press.isPressed)
@@ -476,11 +490,13 @@ namespace FireDrill.Platform.Mobile
 
         private void OnGUI()
         {
+            if (Wearing) return; // IMGUI is the instructor's (handheld) view: it would draw across both lenses unwarped
             float scale = GuiScale;
             var matrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale;
-            if (_awaitConfirm)
+            if (_placed) DrawWearPanel(w);
+            else if (_awaitConfirm)
             {
                 GUI.Box(new Rect(10, 10, w - 20, 54), "Check: does a green door outline (not at A or B) sit on the real door?");
                 if (GUI.Button(new Rect(10, 70, 200, 60), "Matches: start")) ConfirmDoorCheck();
@@ -493,9 +509,10 @@ namespace FireDrill.Platform.Mobile
                               : "Align: put + on floor corner B, then tap anywhere" + BaselineHint();
                 GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
             }
+            if (_space.Ready && _wearable) DrawWearAgainButton();
             if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
-            if (!_space.Ready && !_awaitConfirm && SessionTracking)
+            if (!_space.Ready && !_awaitConfirm && !_placed && SessionTracking)
             {
                 // Crosshair: A and B are captured here.
                 float cx = Screen.width / 2f, cy = Screen.height / 2f, arm = 24f * scale, thick = 2f * scale;

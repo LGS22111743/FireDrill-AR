@@ -46,6 +46,8 @@ namespace FireDrill.Platform.Mobile
 
         public float Height { get; private set; }
         public bool Done { get; private set; }
+        /// <summary>Share of the window measured so far (0..1).</summary>
+        public float Progress => Done ? 1f : (float)System.Math.Min(1.0, _time / _windowS);
 
         /// <summary>One sample of head height above the floor, weighted by frame time.</summary>
         public void Add(float headHeight, float dt)

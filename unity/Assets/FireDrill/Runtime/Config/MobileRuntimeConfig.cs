@@ -21,6 +21,22 @@ namespace FireDrill.Runtime
         public HandheldSettings Handheld { get; set; }
         /// <summary>Training on the instructor's registered floor map (SPEC_MOBILE 4.3).</summary>
         public FloorMapSettings FloorMap { get; set; }
+        /// <summary>Head-case mode (SPEC_MOBILE 3, 5, 7): after A/B the phone goes into the case and the trainee sees the
+        /// lens composite; the wearing checks run without touch.</summary>
+        public WearableSettings Wearable { get; set; }
+
+        public sealed class WearableSettings
+        {
+            /// <summary>Wearing checks and the lens composite (true) or the handheld demo flow (false: door check by touch,
+            /// touch buttons throughout).</summary>
+            public bool Enabled { get; set; }
+            /// <summary>A volume key released before this is a short press: up = confirm the wearing step, down = take
+            /// the phone out and realign (s). Longer holds are left to the abort (abort_hold_s).</summary>
+            public float ConfirmPressMaxS { get; set; }
+            /// <summary>Phrase replacements [pc, worn] while the trainee wears the phone (hand, gaze and walking hints),
+            /// used instead of handheld.text_replace.</summary>
+            public System.Collections.Generic.List<System.Collections.Generic.List<string>> TextReplace { get; set; }
+        }
 
         public sealed class FloorMapSettings
         {
@@ -54,7 +70,8 @@ namespace FireDrill.Runtime
 
         public sealed class RigSettings
         {
-            /// <summary>Camera height above the eyes in the head case (m). Head = camera height − this. Per case.</summary>
+            /// <summary>Handheld demo only: head = camera height − this (m). Worn, the case's mount_offset_m in
+            /// mobile_lens.json applies (SPEC_MOBILE 6.2).</summary>
             public float MountOffsetM { get; set; }
             /// <summary>Standing height = mean head height over this long after the first alignment (s).</summary>
             public float StandingAverageS { get; set; }
