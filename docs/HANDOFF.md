@@ -30,7 +30,7 @@
   3. `adb pull /sdcard/Android/data/com.firedrill.mobile/files/diag out/diag`
   4. `python scripts/walk_accuracy_summary.py out/diag/<세션>.jsonl --template out/diag/<세션>.tape.csv` → `error_cm` 채우기 → `--tape`로 다시 실행하면 9개 평균·최대·시점별·정렬 직후/이동 후와 통과 여부(평균 ≤ 30cm).
 - **손 기준값 맞추기**: 훈련을 한 번 돌린 진단 로그의 `hand` 표본에서 쥔 손·편 손의 `ratios`, 얼굴 앞의 `span`, 잡을 때 `nearest_m`을 보고 `mobile_input.json` `hand_interaction`을 고친다.
-- **검증**: Hub 환경 컴파일 `error CS` 0, EditMode 193/193(새 6건: 걸은 거리 4, 진단 로그 줄 형식 2, 손가락 비율 1건 보강), pytest 새 6건(`test_walk_accuracy.py`: 스키마, 집계, 9개 미만·재정렬 경고, 템플릿·CLI), PlayMode는 아래 "결과" 참고.
+- **검증**: Hub 환경 컴파일 `error CS` 0, EditMode 193/193(새 6건: 걸은 거리 4, 진단 로그 줄 형식 2, 손가락 비율 1건 보강), pytest 122/122(새 6건 `test_walk_accuracy.py`: 스키마, 집계, 9개 미만·재정렬 경고, 템플릿·CLI), PlayMode 43/43(새 1건: 착용 측정 모드에서 기록 2회·3m 걸음·훈련 미시작·로그 줄 확인, 파일 이름 수정 뒤 모바일 16/16 재확인). PlayMode가 실제로 쓴 진단 로그 147줄은 스키마 검사를 모두 통과했다. `Build.Mobile` 성공(APK 54.9MB). 폰 미설치.
 - **아직 아닌 것**: 폰에서 로그 파일이 실제로 생기는지, 펜 끝 측정 방법이 현장에서 되는지. 측정 방법은 [제안]이다.
 
 ### 손 상호작용 (12/06, 4단계 중 3단계)
