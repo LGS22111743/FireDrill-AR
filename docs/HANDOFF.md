@@ -31,7 +31,7 @@
   4. `python scripts/walk_accuracy_summary.py out/diag/<세션>.jsonl --template out/diag/<세션>.tape.csv` → `error_cm` 채우기 → `--tape`로 다시 실행하면 9개 평균·최대·시점별·정렬 직후/이동 후와 통과 여부(평균 ≤ 30cm).
 - **손 기준값 맞추기**: 훈련을 한 번 돌린 진단 로그의 `hand` 표본에서 쥔 손·편 손의 `ratios`, 얼굴 앞의 `span`, 잡을 때 `nearest_m`을 보고 `mobile_input.json` `hand_interaction`을 고친다.
 - **검증**: Hub 환경 컴파일 `error CS` 0, EditMode 193/193(새 6건: 걸은 거리 4, 진단 로그 줄 형식 2, 손가락 비율 1건 보강), pytest 122/122(새 6건 `test_walk_accuracy.py`: 스키마, 집계, 9개 미만·재정렬 경고, 템플릿·CLI), PlayMode 43/43(새 1건: 착용 측정 모드에서 기록 2회·3m 걸음·훈련 미시작·로그 줄 확인, 파일 이름 수정 뒤 모바일 16/16 재확인). PlayMode가 실제로 쓴 진단 로그 147줄은 스키마 검사를 모두 통과했다. `Build.Mobile` 성공(APK 54.9MB). 폰 미설치.
-- **S26 설치 확인 (12/06 저녁)**: `adb install -r`로 덮어 설치(지도·설정 유지, 설정은 실행마다 APK에서 다시 복사된다). 시작 메뉴 4버튼이 뜨고, 등록 지도가 아직 없어서 Training·M2 버튼은 꺼져 있다. "Demo building"으로 들어가 `files/diag/{시각}.jsonl`이 생기는 것을 확인했다. 34줄 모두 스키마 통과, `device` "samsung SM-S948N", 추적 복구 `track` 이벤트, 0.5초 표본, 정렬 전 걸은 거리가 기록됐다. 이때 데모 건물의 `building_id`가 null로 나와서 구역 그래프의 id를 쓰도록 고쳤다(`d12e8b7`, PlayMode 측정 모드 시험에 단언 추가). 고친 APK도 다시 설치했지만, 폰이 잠겨 있어서 기기에서는 아직 확인하지 못했다.
+- **S26 설치 확인 (12/06 저녁)**: `adb install -r`로 덮어 설치(지도·설정 유지, 설정은 실행마다 APK에서 다시 복사된다). 시작 메뉴 4버튼이 뜨고, 등록 지도가 아직 없어서 Training·M2 버튼은 꺼져 있다. "Demo building"으로 들어가 `files/diag/{시각}.jsonl`이 생기는 것을 확인했다. 34줄 모두 스키마 통과, `device` "samsung SM-S948N", 추적 복구 `track` 이벤트, 0.5초 표본, 정렬 전 걸은 거리가 기록됐다. 이때 데모 건물의 `building_id`가 null로 나와서 구역 그래프의 id를 쓰도록 고쳤다(`d12e8b7`, PlayMode 측정 모드 시험에 단언 추가). 고친 APK를 다시 설치해 기기에서 `building_id` "demo_3f"를 확인했다(17줄, 스키마 통과).
 - **아직 아닌 것**: 시연 층 등록(교관 "Floor registration") → M2 측정 모드 실측, 펜 끝 측정 방법이 현장에서 되는지(측정 방법은 [제안]), 착용·손 단계의 실기 확인.
 
 ### 손 상호작용 (12/06, 4단계 중 3단계)
