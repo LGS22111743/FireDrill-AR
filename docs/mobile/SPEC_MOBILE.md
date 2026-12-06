@@ -135,6 +135,9 @@
   - 값: 화면 윤곽점과 실제 모서리의 거리(cm). 진단 로그의 해당 시점 카메라 자세와 걸은 거리를 함께 남긴다.
   - 판정: 9개 값의 평균 ≤ 30cm. 최대값과 시점별 평균도 함께 보고한다.
 - 정렬 직후 오차(등록·정렬 품질)와 이동 후 오차(추적 누적 오차)를 따로 보고한다. 원인이 다르기 때문이다.
+- **측정 도구 (2026-12-06 구현, 실기 전) [제안]**: 시작 메뉴의 "Walk accuracy (M2 check)". 훈련과 같은 등록 지도·정렬·착용 절차(5.4)를 거치되 안전 안내는 건너뛰고 **훈련은 시작하지 않는다**. 문틀 확인이 끝나면 모든 등록 문틀 윤곽과 손잡이 점(지름 `handheld.handle_marker_m`)이 계속 보인다. 각 시점에서 교관이 볼륨 + 를 짧게 누르면(손에 든 상태면 Record 버튼) 진단 로그에 `mark`(번호, 카메라 자세, 정렬 세대, 확인된 정렬 뒤 걸은 거리·시간)가 남는다.
+  - 값 재기 [제안]: 착용자가 펜 끝을 화면 속 윤곽 모서리(또는 손잡이 점)에 대고 멈추면, 도우미가 펜 끝과 실제 모서리 사이를 줄자로 잰다. 대상 3곳은 매 시점 같게 한다.
+  - 집계: `scripts/walk_accuracy_summary.py`가 진단 로그와 줄자 표(`mark,target,error_cm,method,note`)를 합쳐 9개 평균·최대·시점별 평균, 정렬 직후 / 이동 후를 낸다. 기록 사이에 다시 정렬했거나 값이 9개가 아니면 경고하고 통과로 치지 않는다.
 
 ## 5. 착용 화면과 안전
 
@@ -237,7 +240,11 @@
 ## 8. 로그
 
 - **실행 로그 계약은 바꾸지 않는다**(SPEC 6장, `log_event.schema.json`, 표준 로그 3종). 폰에서 생긴 행동도 같은 이벤트와 데이터로 남긴다.
-- **진단 로그는 별도 파일**이다. `persistentDataPath/diag/{session}.jsonl` [제안]. 평가에 쓰지 않으며, 진단 로그가 있든 없든 같은 행동의 점수는 같아야 한다.
+- **진단 로그는 별도 파일**이다. `persistentDataPath/diag/{session}.jsonl` [제안, 2026-12-06 구현]. 평가에 쓰지 않으며, 진단 로그가 있든 없든 같은 행동의 점수는 같아야 한다.
+  - 형식: 한 줄에 `{schema_version, session, seq, t_s, type, data}` 하나(`contracts/schemas/diag_event.schema.json`, 예시 `contracts/examples/diag.walk_check.jsonl`). `session`은 시작 시각(yyyyMMdd-HHmmss)이고 파일 이름과 같다.
+  - 종류: `session`(앱 판, 기기, 건물, 착용·측정 모드, 장착 오프셋), `track`(추적 상실·복구와 이유), `align`(A·B, 기준선, 허용 여부), `confirm`·`reject`(독립 문틀 확인), `wear`(착용 단계), `flow`(진행 상태·정지 사유), `sample`(`diag.sample_interval_s` 0.5초마다: 건물·추적 좌표의 카메라 위치, 방향, 걸은 거리), `jump`(위치 점프), `mark`(4.6 측정 시점), `hand`(`diag.hand_sample_interval_s`마다, 훈련 중 손이 보일 때: 손가락 접힘 비율 4개, 손 크기, 손바닥 위치, 가장 가까운 기물 거리), `hand_action`.
+  - 걸은 거리: 수평 거리만, `diag.walk_min_step_m`(0.05m)보다 작은 흔들림은 빼고, `door_crossing`의 점프 기준을 넘는 이동은 점프로 따로 센다. 추적 상실 구간은 세지 않는다.
+  - 폰에서 가져오기: `adb pull /sdcard/Android/data/com.firedrill.mobile/files/diag out/diag`. 쓰기에 실패하면 로그만 끄고 앱은 계속 돈다.
 - 진단 로그 내용: 시각, 이벤트(캡처, 정렬, 확인, 추적 상태 변화, 정지 사유 전이, 손 판정 후보), 터치 위치, 카메라 자세, 맞은 평면 id·높이, 가장 낮은 수평면 높이, 계산된 좌표, 정렬 세대, 손·깊이 관측값과 유효 여부, 걸은 누적 거리. 보행 중에는 0.5초마다 표본을 남긴다.
 
 ## 9. 평가와의 연결
@@ -284,7 +291,8 @@
 | `mobile_probe.json`(기준선 최소, 거리 허용치, 최소 문 높이) | `Config/` | 있음 (정렬 실험 앱) |
 | `mobile_runtime.json` `wearable`(착용 절차 사용, 짧은 누름 기준, 착용 문구) | `Config/` | 구현됨 (12/06, 5.4). 스키마 없음 |
 | `mobile_input.json`(손잡이 반경 0.15m·유지 0.5초, 시선 머무름 1.5초, 볼륨 키 길게 누르기 시간, 손 동작 `hand_interaction` 6.4) | `Config/`, `contracts/schemas/mobile_input.schema.json` | 구현됨. 손 동작 수치는 실기 전 |
-| 진단 로그 형식 | `contracts/schemas/diag_event.schema.json` | 예정. 평가 계약과 분리 |
+| 진단 로그 형식 | `contracts/schemas/diag_event.schema.json`, `Core/Log/DiagLog.cs`, `Core/Spatial/WalkMeter.cs` | 구현됨 (12/06, 8장). 평가 계약과 분리. 실기 전 |
+| `mobile_runtime.json` `diag`(사용, 표본 간격, 손 표본 간격, 걸음 최소 거리), `handheld.handle_marker_m` | `Config/` | 구현됨 (12/06, 4.6·8장). 스키마 없음 |
 
 `FireDrill.Core`는 계속 UnityEngine을 참조하지 않는다. 두 점 정렬 계산, A·B 검사, 관측 시각 타이머, 문 통과 판정, 층 지도 변환은 Core 또는 엔진 비참조 코드로 두어 EditMode로 시험한다.
 

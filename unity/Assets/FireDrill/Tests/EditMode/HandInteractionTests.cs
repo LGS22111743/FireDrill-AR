@@ -47,6 +47,15 @@ namespace FireDrill.Tests
             Assert.AreEqual(4, HandInteraction.CurledFingers(Hand(true), Cfg.GrabCurlRatio));
             Assert.Less(HandInteraction.Span(Hand(false), Aspect), Cfg.NearFaceSpan, "arm's length");
             Assert.GreaterOrEqual(HandInteraction.Span(Hand(false, 3f), Aspect), Cfg.NearFaceSpan, "close up");
+
+            var open = HandInteraction.FingerRatios(Hand(false));
+            var closed = HandInteraction.FingerRatios(Hand(true));
+            Assert.AreEqual(4, open.Length);
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.GreaterOrEqual(open[i], Cfg.ReleaseCurlRatio, "open finger " + i);
+                Assert.Less(closed[i], Cfg.GrabCurlRatio, "closed finger " + i);
+            }
         }
 
         [Test]

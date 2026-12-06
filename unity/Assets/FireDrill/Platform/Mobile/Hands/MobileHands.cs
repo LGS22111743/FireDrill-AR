@@ -117,11 +117,13 @@ namespace FireDrill.Platform.Mobile
             }
             ObjectKind? held = null;
             if (inventory.Hand != null && _platform.Building.Objects.TryGetValue(inventory.Hand, out var inHand)) held = inHand.Kind;
-            var action = _gestures.Observe(o.Frame, new HandContext
+            var ctx = new HandContext
             {
                 HandKind = held, TowelOn = inventory.TowelEquipped, Targets = _targets,
                 FaucetHoldS = _platform.Runtime.Pc.FaucetHoldS,
-            });
+            };
+            var action = _gestures.Observe(o.Frame, ctx);
+            _platform.DiagHand(o.Frame, _gestures, ctx, action); // values to tune hand_interaction on the phone
             if (o.HasAim) _platform.SetHandAim(_gestures.Spraying, o.Aim);
             else _platform.ClearHandAim(); // no depth on the hand: no aim, no spray
             if (action == null) return;

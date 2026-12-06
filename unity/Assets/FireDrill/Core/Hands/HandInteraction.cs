@@ -208,11 +208,25 @@ namespace FireDrill.Core.Hands
             int n = 0;
             for (int i = 0; i < 4; i++)
             {
-                float knuckle = Len(lm[0], lm[Fingers[i, 0]]);
-                if (knuckle <= 1e-6f) continue;
-                if (Len(lm[0], lm[Fingers[i, 1]]) / knuckle < ratio) n++;
+                float r = FingerRatio(lm, i);
+                if (r >= 0f && r < ratio) n++;
             }
             return n;
+        }
+
+        /// <summary>(tip to wrist) / (knuckle to wrist) image length for index, middle, ring and pinky, rounded to 0.001;
+        /// −1 when the knuckle sits on the wrist. The diagnostic log keeps these to tune grab_curl_ratio on the phone.</summary>
+        public static float[] FingerRatios(Vec3[] lm)
+        {
+            var r = new float[4];
+            for (int i = 0; i < 4; i++) r[i] = (float)Math.Round(FingerRatio(lm, i), 3);
+            return r;
+        }
+
+        private static float FingerRatio(Vec3[] lm, int finger)
+        {
+            float knuckle = Len(lm[0], lm[Fingers[finger, 0]]);
+            return knuckle <= 1e-6f ? -1f : Len(lm[0], lm[Fingers[finger, 1]]) / knuckle;
         }
 
         /// <summary>Wrist to middle knuckle in the image, as a share of the image width.</summary>

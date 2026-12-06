@@ -74,10 +74,13 @@ namespace FireDrill.Platform.Mobile.Instructor
             foreach (var n in trainingNotes) Debug.Log("[FireDrill] floor map note: " + n);
         }
 
-        /// <summary>Training on the saved floor map (registered = true) or in the demo building (test).</summary>
-        void StartTraining(bool registered)
+        /// <summary>Training on the saved floor map (registered = true) or in the demo building (test). With
+        /// <paramref name="walkCheck"/> the same scene runs the walk accuracy check instead of a run (SPEC_MOBILE 4.6).</summary>
+        void StartTraining(bool registered, bool walkCheck = false)
         {
             string path = floorMapPath;
+            // PlatformArgs is static and outlives the scene: set the mode every time.
+            BootstrapOptions.PlatformArgs["walk_check"] = walkCheck ? "on" : "off";
             BootstrapOptions.MapSource = registered
                 ? (config, mob) =>
                 {
@@ -85,7 +88,8 @@ namespace FireDrill.Platform.Mobile.Instructor
                     return source ?? throw new ConfigException("floor map", string.Join("; ", problems));
                 }
                 : (Func<ConfigSet, MobileRuntimeConfig, IFloorMapSource>)null;
-            Debug.Log("[FireDrill] training " + (registered ? $"on the saved floor map ({saved?.BuildingId} v{saved?.Version})" : "in the demo building"));
+            Debug.Log("[FireDrill] " + (walkCheck ? "walk accuracy check" : "training") + " " +
+                      (registered ? $"on the saved floor map ({saved?.BuildingId} v{saved?.Version})" : "in the demo building"));
             SceneManager.LoadScene(TrainingScene);
         }
 
@@ -173,12 +177,14 @@ namespace FireDrill.Platform.Mobile.Instructor
             GUI.Box(new Rect(20, 20, w - 40, h - 190), text);
             if (mobile != null)
             {
-                float bw = (w - 80) / 3;
+                float bw = (w - 100) / 4;
                 GUI.enabled = trainingMap != null;
                 if (GUI.Button(new Rect(20, h - 150, bw, 120), "Training\n(this floor)")) StartTraining(registered: true);
+                // Same map and wearing checks as training, then marks instead of a run (SPEC_MOBILE 4.6, PLAN M2).
+                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "Walk accuracy\n(M2 check)")) StartTraining(registered: true, walkCheck: true);
                 GUI.enabled = true;
-                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "Demo building\n(test)")) StartTraining(registered: false);
-                if (GUI.Button(new Rect(60 + 2 * bw, h - 150, bw, 120), "Floor registration\n(instructor)")) StartRegistration();
+                if (GUI.Button(new Rect(60 + 2 * bw, h - 150, bw, 120), "Demo building\n(test)")) StartTraining(registered: false);
+                if (GUI.Button(new Rect(80 + 3 * bw, h - 150, bw, 120), "Floor registration\n(instructor)")) StartRegistration();
             }
             GUI.matrix = matrix;
         }

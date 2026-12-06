@@ -24,6 +24,22 @@ namespace FireDrill.Runtime
         /// <summary>Head-case mode (SPEC_MOBILE 3, 5, 7): after A/B the phone goes into the case and the trainee sees the
         /// lens composite; the wearing checks run without touch.</summary>
         public WearableSettings Wearable { get; set; }
+        /// <summary>Diagnostic log (SPEC_MOBILE 8) and the walk accuracy check (4.6). Null or disabled: no log file.</summary>
+        public DiagSettings Diag { get; set; }
+
+        public sealed class DiagSettings
+        {
+            /// <summary>Write persistentDataPath/diag/{session}.jsonl.</summary>
+            public bool Enabled { get; set; }
+            /// <summary>One walking sample (pose, tracking, alignment, walked distance) this often (s).</summary>
+            public float SampleIntervalS { get; set; }
+            /// <summary>One hand sample (finger ratios, hand size, palm distance to the nearest object) this often while a
+            /// hand is seen during training (s), to tune mobile_input.hand_interaction on the phone.</summary>
+            public float HandSampleIntervalS { get; set; }
+            /// <summary>Head sway smaller than this is not walked distance (m). Jumps use door_crossing max_step_m /
+            /// max_speed_mps.</summary>
+            public float WalkMinStepM { get; set; }
+        }
 
         public sealed class WearableSettings
         {
@@ -63,6 +79,8 @@ namespace FireDrill.Runtime
             public float GuiReferenceHeight { get; set; }
             /// <summary>Door outline drawn for the instructor's alignment check (m).</summary>
             public float OutlineWidthM { get; set; }
+            /// <summary>Diameter of the dot drawn on each registered door handle with the outlines (m).</summary>
+            public float HandleMarkerM { get; set; }
             /// <summary>Phrase replacements [pc, phone] applied to on-screen texts (prompts, objective, subtitles,
             /// dialogue lines, item help) so key hints read as touch hints. Longer phrases first.</summary>
             public System.Collections.Generic.List<System.Collections.Generic.List<string>> TextReplace { get; set; }

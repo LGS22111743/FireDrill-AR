@@ -138,14 +138,19 @@ namespace FireDrill.Tests.Mobile
         }
 
         /// <summary>Starts the phone app up to Calibration. <paramref name="wearable"/> false = handheld flow (door check
-        /// by touch), whatever mobile_runtime.wearable.enabled says.</summary>
+        /// by touch), whatever mobile_runtime.wearable.enabled says. Diagnostic logs go to out/playmode/mobile/diag.</summary>
         private static IEnumerator LaunchMobile(FakeTracking fake, Action<Bootstrap, MobilePlatform> ready,
                                                 Func<ConfigSet, MobileRuntimeConfig, IFloorMapSource> map = null,
-                                                bool wearable = false)
+                                                bool wearable = false, bool walkCheck = false)
         {
             BootstrapOptions.Reset();
             BootstrapOptions.MapSource = map;
-            BootstrapOptions.PlatformArgs = new Dictionary<string, string> { ["wearable"] = wearable ? "on" : "off" };
+            BootstrapOptions.PlatformArgs = new Dictionary<string, string>
+            {
+                ["wearable"] = wearable ? "on" : "off",
+                ["walk_check"] = walkCheck ? "on" : "off",
+                ["diag_dir"] = Path.Combine(OutDir, "diag"),
+            };
             BootstrapOptions.Platform = "mobile";
             BootstrapOptions.Offline = true;
             BootstrapOptions.LogDir = OutDir;
@@ -512,6 +517,94 @@ namespace FireDrill.Tests.Mobile
         private long _keyMs = 1000;
 
         /// <summary>One volume key press held <paramref name="holdMs"/>, then two frames for the hub to deliver it.</summary>
+        /// <summary>The diagnostic log as written so far (the platform still holds the file open).</summary>
+        private static List<Newtonsoft.Json.Linq.JObject> DiagLines(MobilePlatform mobile)
+        {
+            using (var stream = new FileStream(mobile.DiagPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream))
+                return reader.ReadToEnd().Split('\n').Where(l => l.Trim().Length > 0)
+                             .Select(Newtonsoft.Json.Linq.JObject.Parse).ToList();
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_WalkCheck_WornMarksWithWalkedDistance_NeverStartsARun_LogsEveryStep()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true, walkCheck: true);
+            yield return null;
+            Assert.IsTrue(mobile.WalkCheck);
+            Assert.IsNotNull(mobile.DiagPath, "mobile_runtime.diag.enabled");
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing();
+            fake.Camera = At(boot, 6f, 13f);
+            yield return Press(keys, VolumeKey.Up, 200);
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            Assert.IsFalse(mobile.Mark(), "no marks before the door check");
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(WearStep.Done, mobile.WearStep, "no safety briefing: no run follows");
+            yield return null;
+            var outlines = Outlines(boot);
+            Assert.IsTrue(outlines.activeSelf, "outlines stay on to compare with the real doors");
+            var dot = outlines.transform.Find("Handle_e_302_door");
+            Assert.IsNotNull(dot, "a dot on each registered handle");
+            Assert.IsNull(dot.GetComponent<Collider>(), "never in the way of aim rays");
+            Assert.Less(Vector3.Distance(dot.position, boot.Building.transform.TransformPoint(new Vector3(2f, 1f, 13.35f))), 1e-3f);
+            StringAssert.Contains("보행 정확도", mobile.WearPrompt);
+
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(1, mobile.Marks, "short VOL+ = mark 1 (right after the alignment)");
+            for (int i = 1; i <= 30; i++) // 3 m down the corridor, 0.1 m a frame
+            {
+                fake.Camera = At(boot, 6f - i * 0.1f, 13f);
+                yield return null;
+            }
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(2, mobile.Marks);
+            Assert.AreEqual(3.0, mobile.WalkedM, 0.06);
+            for (int i = 0; i < 5; i++) yield return null;
+            Assert.AreEqual(FlowState.Calibration, boot.Flow.State, "the walk check never starts a run");
+            Assert.IsFalse(mobile.CalibrationDone);
+
+            fake.Tracking = false;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(mobile.Mark(), "no marks while tracking is lost");
+
+            var lines = DiagLines(mobile);
+            for (int i = 0; i < lines.Count; i++)
+            {
+                Assert.AreEqual(i + 1, (int)lines[i]["seq"]);
+                Assert.AreEqual(1, (int)lines[i]["schema_version"]);
+            }
+            var types = lines.Select(l => (string)l["type"]).ToList();
+            Assert.AreEqual("session", types[0]);
+            Assert.IsTrue((bool)lines[0]["data"]["walk_check"]);
+            Assert.IsTrue((bool)lines[0]["data"]["wearable"]);
+            var align = lines.First(l => (string)l["type"] == "align");
+            Assert.IsTrue((bool)align["data"]["ok"]);
+            Assert.AreEqual(2.0, (double)align["data"]["baseline_m"], 1e-3);
+            Assert.Contains("confirm", types);
+            Assert.Contains("flow", types);
+            CollectionAssert.IsSubsetOf(new[] { "put_on", "standing", "door_check", "done" },
+                lines.Where(l => (string)l["type"] == "wear").Select(l => (string)l["data"]["step"]).ToList());
+            Assert.Greater(types.Count(t => t == "sample"), 2, "a walking sample every sample_interval_s");
+            var sample = lines.Last(l => (string)l["type"] == "sample" && (bool)l["data"]["tracking"]);
+            Assert.AreEqual(3, ((Newtonsoft.Json.Linq.JArray)sample["data"]["cam"]).Count, "building pose once aligned");
+            var marks = lines.Where(l => (string)l["type"] == "mark").ToList();
+            Assert.AreEqual(2, marks.Count);
+            Assert.AreEqual(1, (int)marks[0]["data"]["index"]);
+            Assert.AreEqual(0.0, (double)marks[0]["data"]["since_confirm_m"], 0.06);
+            Assert.AreEqual(3.0, (double)marks[1]["data"]["since_confirm_m"], 0.06);
+            Assert.AreEqual(3.0, (float)marks[1]["data"]["cam"][0], 0.01, "building x after walking from 6 to 3");
+            var lost = lines.Last(l => (string)l["type"] == "track");
+            Assert.IsFalse((bool)lost["data"]["tracking"]);
+            StringAssert.Contains("tracking lost", (string)lost["data"]["reason"]);
+        }
+
         private IEnumerator Press(FakeVolumeKeys keys, VolumeKey key, long holdMs)
         {
             keys.Push(key, true, _keyMs);

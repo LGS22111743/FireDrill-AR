@@ -55,7 +55,17 @@ namespace FireDrill.Platform.Mobile
         public bool WearableMode => _wearable;
         /// <summary>The lens composite is on: the phone is (about to be) in the case.</summary>
         public bool Wearing => _lens != null && _lens.enabled;
-        public WearStep WearStep { get; private set; }
+        public WearStep WearStep
+        {
+            get => _wearStep;
+            private set
+            {
+                if (_wearStep == value) return;
+                _wearStep = value;
+                DiagWear(value);
+            }
+        }
+        private WearStep _wearStep;
         /// <summary>A/B accepted, the wearing checks (door check) still to come.</summary>
         public bool AwaitingWearChecks => _placed;
         public LensCompositor Lens => _lens;
@@ -156,6 +166,9 @@ namespace FireDrill.Platform.Mobile
                     _briefed = true;
                     NextWearStep();
                     break;
+                case WearStep.Done:
+                    Mark(); // walk check only (MobilePlatform.Diag.cs)
+                    break;
             }
         }
 
@@ -168,6 +181,7 @@ namespace FireDrill.Platform.Mobile
                 _placed = false;
                 _step = 0;
                 _feedback = "Door outline did not match. Tap A and B again.";
+                DiagReject("door outline did not match (worn)");
                 Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the worn door check");
                 StopWearing("door outline did not match");
             }
@@ -179,6 +193,7 @@ namespace FireDrill.Platform.Mobile
             _placed = false;
             if (_outlines != null) _outlines.SetActive(false);
             _space.ConfirmAlignment();
+            DiagConfirm(why);
             Debug.Log($"[FireDrill] mobile alignment #{_alignment} confirmed: {why}");
         }
 
@@ -258,6 +273,7 @@ namespace FireDrill.Platform.Mobile
             if (_gaze != null) _gaze.InputEnabled = Wearing && InputEnabled && WearStep == WearStep.Done;
 
             string text = Wearing && !_calibration.Active ? PromptFor(WearStep) : "";
+            _promptBox.EnableInClassList("wear-prompt--low", _walkCheck && WearStep == WearStep.Done);
             UiPanel.Show(_promptBox, text.Length > 0);
             if (_promptText.text != text) _promptText.text = text;
         }
@@ -277,6 +293,8 @@ namespace FireDrill.Platform.Mobile
                            "천천히 걸으세요. 교관이 옆에서 함께 걷습니다.\n" +
                            $"어지럽거나 불편하면 볼륨 버튼을 {_input.AbortHoldS:0.#}초 누르면 바로 멈춥니다.\n" +
                            "교관이 확인하면 볼륨 + 를 짧게 누릅니다.";
+                case WearStep.Done:
+                    return _walkCheck ? WalkCheckPrompt() : "";
                 case WearStep.Off:
                     return _space.Ready || _placed ? ""
                         : "위치 추적을 잃었습니다. 제자리에 멈추세요.\n교관이 케이스를 벗기고 A·B를 다시 짚습니다.";

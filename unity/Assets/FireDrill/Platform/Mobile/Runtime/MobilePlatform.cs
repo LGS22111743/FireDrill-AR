@@ -112,8 +112,10 @@ namespace FireDrill.Platform.Mobile
 
         // ---- IPlatformCalibration / IDoorStateConsumer ----------------------
 
-        /// <summary>Aligned, standing height measured and, worn, every wearing check passed with the phone in the case.</summary>
-        public bool CalibrationDone => _space.Ready && _standing.Done && (!_wearable || (Wearing && WearStep == WearStep.Done));
+        /// <summary>Aligned, standing height measured and, worn, every wearing check passed with the phone in the case.
+        /// Never in the walk check (MobilePlatform.Diag.cs): no training run follows it.</summary>
+        public bool CalibrationDone => !_walkCheck && _space.Ready && _standing.Done &&
+                                       (!_wearable || (Wearing && WearStep == WearStep.Done));
         public string ParticipantCode => _cfg.ParticipantCode;
         public Func<string, bool> IsDoorOpen { private get; set; }
 
@@ -147,6 +149,7 @@ namespace FireDrill.Platform.Mobile
             BuildDoorOutlines();
             BuildVolumeAbort();
             InitWearable(ctx);
+            InitDiag(ctx);
         }
 
         /// <summary>AR Session and XR Origin made at run time (no hand-made scenes, 명세서 16.2). The camera stays
@@ -193,8 +196,9 @@ namespace FireDrill.Platform.Mobile
             camGo.SetActive(true);
         }
 
-        /// <summary>Green outlines of every registered door, under BuildingRoot so they follow the alignment. Shown
-        /// only while the instructor checks an independent door after A/B (모바일 명세 4.4 step 4).</summary>
+        /// <summary>Green outlines of every registered door and a dot on each handle, under BuildingRoot so they follow
+        /// the alignment. Shown while the instructor checks an independent door after A/B (모바일 명세 4.4 step 4), and
+        /// throughout the walk check (4.6).</summary>
         private void BuildDoorOutlines()
         {
             _outlines = new GameObject("DoorOutlines");
@@ -229,6 +233,16 @@ namespace FireDrill.Platform.Mobile
                 line.startWidth = line.endWidth = w;
                 line.positionCount = 4;
                 line.SetPositions(new[] { left, right, new Vector3(right.x, lintel, right.z), new Vector3(left.x, lintel, left.z) });
+                if (e.Handle.HasValue && _cfg.Handheld.HandleMarkerM > 0f)
+                {
+                    var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    dot.name = "Handle_" + e.Id;
+                    Destroy(dot.GetComponent<Collider>()); // never in the way of aim or touch rays
+                    dot.transform.SetParent(_outlines.transform, false);
+                    dot.transform.localPosition = new Vector3(e.Handle.Value.X, e.Handle.Value.Y, e.Handle.Value.Z);
+                    dot.transform.localScale = Vector3.one * _cfg.Handheld.HandleMarkerM;
+                    dot.GetComponent<Renderer>().sharedMaterial = mat;
+                }
             }
             _outlines.SetActive(false);
         }
@@ -269,12 +283,15 @@ namespace FireDrill.Platform.Mobile
             if (!SessionTracking)
             {
                 if (_space.Tracking || _awaitConfirm || _placed) LoseTracking("tracking lost: " + ARSession.notTrackingReason);
+                else DiagLoss(_appPaused ? "app paused" : "not tracking: " + ARSession.notTrackingReason);
+                DiagTick(null);
                 return;
             }
             var t = _camera.transform;
             long ns = _frameNs ?? (long)(Time.realtimeSinceStartupAsDouble * 1e9);
             var world = PoseProbe?.Invoke() ?? new Pose(t.position, t.rotation);
             _space.Observe(ns, world);
+            DiagTick(world);
             if (Wearing) UpdateWearing(world);
 
             if (!_space.Ready)
@@ -307,6 +324,7 @@ namespace FireDrill.Platform.Mobile
         private void LoseTracking(string why)
         {
             if (_space.Tracking || _space.Ready || _awaitConfirm) Debug.Log("[FireDrill] mobile " + why + " → realign A/B");
+            DiagLoss(why);
             _space.LoseTracking();
             _doors.Reset();
             _step = 0;
@@ -360,6 +378,7 @@ namespace FireDrill.Platform.Mobile
                     ? $"A/B rejected ({check.Status}, A-B {check.BaselineM:F2} m vs {Vec2.Distance(a, b):F2} m). Tap A again."
                     : "Not tracking.";
                 Debug.Log("[FireDrill] mobile " + _feedback);
+                DiagAlign(false, check.Ok ? "not_tracking" : FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, Vec2.Distance(a, b));
                 return false;
             }
             var root = RootAlignment.Solve(worldA, worldB, a, b);
@@ -368,6 +387,7 @@ namespace FireDrill.Platform.Mobile
             _doors.Reset();
             _feedback = "";
             Debug.Log($"[FireDrill] mobile alignment #{_alignment}: A={worldA} B={worldB} A-B={check.BaselineM:F3} m (error {check.BaselineErrorM:+0.000;-0.000} m) root={root.position} yaw={root.rotation.eulerAngles.y:0.0}");
+            DiagAlign(true, FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, Vec2.Distance(a, b));
             if (_wearable) Placed(); // wearing checks next: the door check happens in the case (모바일 명세 7장)
             else if (_cfg.Alignment.RequireDoorConfirm)
             {
@@ -385,6 +405,7 @@ namespace FireDrill.Platform.Mobile
             _awaitConfirm = false;
             _outlines.SetActive(false);
             _space.ConfirmAlignment();
+            DiagConfirm("door outline matches (handheld)");
             Debug.Log($"[FireDrill] mobile alignment #{_alignment} confirmed on a door outline");
         }
 
@@ -395,6 +416,7 @@ namespace FireDrill.Platform.Mobile
             _outlines.SetActive(false);
             _step = 0;
             _feedback = "Door outline did not match. Tap A and B again.";
+            DiagReject("door outline did not match (handheld)");
             Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the door check");
         }
 
@@ -511,6 +533,7 @@ namespace FireDrill.Platform.Mobile
                 GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
             }
             if (_space.Ready && _wearable) DrawWearAgainButton();
+            if (_walkCheck) DrawWalkCheck(w);
             if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
             if (!_space.Ready && !_awaitConfirm && !_placed && SessionTracking)
@@ -549,12 +572,15 @@ namespace FireDrill.Platform.Mobile
         private void DrawHandheldButtons()
         {
             bool live = _space.Ready && InputEnabled;
-            GUI.enabled = live;
-            if (GUI.Button(TowelRect, "Towel")) Raise(new Intent(IntentKind.TowelToggle));
-            if (GUI.Button(DropRect, "Drop")) Raise(new Intent(IntentKind.Drop));
-            if (GUI.Button(Bag1Rect, "Bag 1")) Raise(new Intent(IntentKind.SwapBag1));
-            if (GUI.Button(Bag2Rect, "Bag 2")) Raise(new Intent(IntentKind.SwapBag2));
-            GUI.enabled = true;
+            if (!_walkCheck) // no training in the walk check: the bottom row is its Record button
+            {
+                GUI.enabled = live;
+                if (GUI.Button(TowelRect, "Towel")) Raise(new Intent(IntentKind.TowelToggle));
+                if (GUI.Button(DropRect, "Drop")) Raise(new Intent(IntentKind.Drop));
+                if (GUI.Button(Bag1Rect, "Bag 1")) Raise(new Intent(IntentKind.SwapBag1));
+                if (GUI.Button(Bag2Rect, "Bag 2")) Raise(new Intent(IntentKind.SwapBag2));
+                GUI.enabled = true;
+            }
             float progress = Mathf.Clamp01(_abortHeld / _input.AbortHoldS);
             GUI.Box(AbortRect, _abortFired ? "Stopped" : progress > 0f ? $"Stopping... {progress:P0}" : $"Hold to stop ({_input.AbortHoldS:0}s)");
         }
@@ -585,6 +611,7 @@ namespace FireDrill.Platform.Mobile
         private void OnDestroy()
         {
             Screen.sleepTimeout = SleepTimeout.SystemSetting;
+            _diag?.Dispose();
         }
     }
 }

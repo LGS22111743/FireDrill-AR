@@ -56,6 +56,12 @@
       ["X · ", ""]
     ]
   },
+  "diag": {
+    "enabled": true,
+    "sample_interval_s": 0.5,
+    "hand_sample_interval_s": 0.5,
+    "walk_min_step_m": 0.05
+  },
   "camera": {
     "near_clip_m": 0.05,
     "far_clip_m": 40.0
@@ -64,6 +70,7 @@
     "touch_controls": true,
     "gui_reference_height": 540,
     "outline_width_m": 0.03,
+    "handle_marker_m": 0.05,
     "text_replace": [
       ["WASD로 이동, 마우스로 둘러보기, E로 줍기·사용, F로 문 열기, C로 자세 낮추기.", "직접 걸어서 이동하고, 화면의 물건을 터치해 줍거나 사용합니다. 문은 지나가면 열리고, 몸을 낮추면 낮은 자세가 됩니다."],
       ["가까이서 E를 누르면 줍습니다.", "가까이 가서 화면의 서류를 터치하면 줍습니다."],

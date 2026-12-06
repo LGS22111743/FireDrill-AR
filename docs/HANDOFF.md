@@ -19,6 +19,20 @@
 - 모바일 추적 입력 뼈대: TrackedBuildingSpace는 세션별 단조 나노초 시각과 월드 카메라 자세를 받아 건물 좌표로 제공한다. 추적 상실 후에는 새 프레임과 정렬 확인이 모두 필요하다. Bootstrap은 추적·정렬 정지 사유를 한 번에 갱신하고, 정지 중 구역·자세 샘플 및 탈출 판정을 보류한다. Runtime과 PlayMode 어셈블리는 Roslyn으로 컴파일했다. 새 복구 테스트는 Unity 라이선스 오류 198로 실행 전 중단(out/tracking.log).
 - 다음 연결 지점: 실제 모바일 플랫폼에서 ARCore 세션마다 TrackedBuildingSpace를 생성해 Space로 노출한다. 촬영 시각과 대응하는 자세를 Observe에 전달하고 프레임 중단·추적 상실 시 LoseTracking을 호출한다. A·B 정렬 및 독립 문틀 교관 확인 뒤 ConfirmAlignment를 호출한다. 현재 이 공급자와 화면은 아직 없고 S26 APK 실측 전이다.
 - 남은 실기: 케이스 확보, 0단계 광학/중단·자세, 0b 손 깊이 실험. 모바일 카메라·렌즈·손 추론은 아직 미구현이다. 기존 마커 APK는 이 검수에 사용하지 않는다.
+### 실기 검수 준비: 진단 로그와 M2 측정 모드 (12/06, 4단계 준비)
+
+- **왜**: 4단계(M0b 손, M2 보행 30cm)는 폰과 사람이 필요하다. 폰이 아직 연결되지 않아서, 실기 한 번으로 숫자가 나오도록 도구를 먼저 만들었다.
+- **진단 로그** (SPEC_MOBILE 8장): 본 앱이 `persistentDataPath/diag/{시작시각}.jsonl`에 정렬·문틀 확인·추적 상실·착용 단계·진행 상태를 그때그때, 0.5초마다 보행 표본(건물·추적 좌표 카메라 위치, 걸은 거리), 훈련 중 손이 보이면 0.5초마다 손 표본(손가락 접힘 비율, 손 크기, 기물까지 거리)과 손 동작을 남긴다. 스키마 `contracts/schemas/diag_event.schema.json`, 설정 `mobile_runtime.json` `diag`. 평가와 무관하다.
+- **M2 측정 모드** (SPEC_MOBILE 4.6): 시작 메뉴 "Walk accuracy (M2 check)"(훈련 가능한 등록 지도가 있어야 켜짐). A·B → 착용 → 선 키 → 독립 문틀 확인 뒤 훈련 대신 모든 문틀 윤곽·손잡이 점이 계속 보이고, 볼륨 + 짧게(손에 들면 Record 버튼)가 측정 시점 기록이다.
+- **실기 순서 (사람)**:
+  1. 착용 → 정렬 직후 시점 기록(볼륨 +) → 대상 3곳(정렬에 안 쓴 문틀 모서리·손잡이)을 펜 끝을 윤곽에 대고 도우미가 줄자로 잰다.
+  2. 복도 끝에서 다시 기록·측정, 출발점으로 돌아와 다시 기록·측정 (같은 3곳).
+  3. `adb pull /sdcard/Android/data/com.firedrill.mobile/files/diag out/diag`
+  4. `python scripts/walk_accuracy_summary.py out/diag/<세션>.jsonl --template out/diag/<세션>.tape.csv` → `error_cm` 채우기 → `--tape`로 다시 실행하면 9개 평균·최대·시점별·정렬 직후/이동 후와 통과 여부(평균 ≤ 30cm).
+- **손 기준값 맞추기**: 훈련을 한 번 돌린 진단 로그의 `hand` 표본에서 쥔 손·편 손의 `ratios`, 얼굴 앞의 `span`, 잡을 때 `nearest_m`을 보고 `mobile_input.json` `hand_interaction`을 고친다.
+- **검증**: Hub 환경 컴파일 `error CS` 0, EditMode 193/193(새 6건: 걸은 거리 4, 진단 로그 줄 형식 2, 손가락 비율 1건 보강), pytest 새 6건(`test_walk_accuracy.py`: 스키마, 집계, 9개 미만·재정렬 경고, 템플릿·CLI), PlayMode는 아래 "결과" 참고.
+- **아직 아닌 것**: 폰에서 로그 파일이 실제로 생기는지, 펜 끝 측정 방법이 현장에서 되는지. 측정 방법은 [제안]이다.
+
 ### 손 상호작용 (12/06, 4단계 중 3단계)
 
 - **한 일**: 명세 6장 표의 손 입력을 본 앱에 붙였다(SPEC_MOBILE 6.4). 판정은 엔진 없는 `Core/Hands/HandInteraction.cs`(EditMode 시험 8건), 연결은 `Platform/Mobile/Hands/MobileHands.cs`(`HandProbe`가 관측마다 `Observed` 이벤트로 랜드마크·손바닥 건물 좌표·손 방향 광선을 넘긴다).
