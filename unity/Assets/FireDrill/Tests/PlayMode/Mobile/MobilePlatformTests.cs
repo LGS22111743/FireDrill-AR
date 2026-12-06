@@ -583,6 +583,7 @@ namespace FireDrill.Tests.Mobile
             var types = lines.Select(l => (string)l["type"]).ToList();
             Assert.AreEqual("session", types[0]);
             Assert.IsTrue((bool)lines[0]["data"]["walk_check"]);
+            Assert.AreEqual("demo_3f", (string)lines[0]["data"]["building_id"], "packaged building: id from the zone graph");
             Assert.IsTrue((bool)lines[0]["data"]["wearable"]);
             var align = lines.First(l => (string)l["type"] == "align");
             Assert.IsTrue((bool)align["data"]["ok"]);

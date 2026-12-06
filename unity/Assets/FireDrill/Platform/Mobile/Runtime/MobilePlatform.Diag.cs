@@ -83,7 +83,7 @@ namespace FireDrill.Platform.Mobile
             {
                 AppVersion = Application.version,
                 Device = SystemInfo.deviceModel,
-                BuildingId = _map.Scenario?.BuildingId,
+                BuildingId = _map.Graph.Data.BuildingId, // Scenario is null for the packaged demo building
                 Wearable = _wearable,
                 WalkCheck = _walkCheck,
                 MountOffsetM = MountOffsetM,
