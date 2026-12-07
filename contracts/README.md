@@ -142,7 +142,7 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
    - 교체 저장 조건에 **A·B에서 `minAnchorToDoor` 이상 떨어진 문이 하나 이상**을 넣었다(4.4 4단계 독립 문틀 확인용).
 2. **`mobile_input.json` 손 동작 추가 (2026-12-06, `docs/mobile/SPEC_MOBILE.md` 6.4·10장에 반영함)**: `schemas/mobile_input.schema.json`에 필수 객체 `hand_interaction` {`grab_curl_ratio`, `release_curl_ratio`, `min_curled_fingers`, `grab_radius_m`, `near_face_span`, `towel_hold_s`}. C# `Core/Contracts/MobileConfig.cs` `HandInteractionSettings`. 입력 판정 수치만이고 평가 규칙·표준 로그는 그대로다. SPEC_MOBILE이 승인되면 `docs/SPEC.md`로 옮긴다.
 
-3. **진단 로그 계약 추가 (2026-12-06, `docs/mobile/SPEC_MOBILE.md` 4.6·8·10장에 반영함)**: `schemas/diag_event.schema.json`(한 줄 = `{schema_version, session, seq, t_s, type, data}`, 종류별 `data` 필수 필드), 예시 `examples/diag.walk_check.jsonl`, 집계 `scripts/walk_accuracy_summary.py`(`server/tests/test_walk_accuracy.py`). C# `Core/Log/DiagLog.cs`, `Core/Spatial/WalkMeter.cs`. 12/07: `sample`에 선택 필드 `fps`·`max_frame_ms`(0 이상)를 넣었고 집계가 평균 30fps 기준을 함께 본다. 실행 로그(`log_event`)·평가·표준 로그와는 관계가 없다. SPEC_MOBILE이 승인되면 `docs/SPEC.md`로 옮긴다.
+3. **진단 로그 계약 추가 (2026-12-06, `docs/mobile/SPEC_MOBILE.md` 4.6·8·10장에 반영함)**: `schemas/diag_event.schema.json`(한 줄 = `{schema_version, session, seq, t_s, type, data}`, 종류별 `data` 필수 필드), 예시 `examples/diag.walk_check.jsonl`, 집계 `scripts/walk_accuracy_summary.py`(`server/tests/test_walk_accuracy.py`). C# `Core/Log/DiagLog.cs`, `Core/Spatial/WalkMeter.cs`. 12/07: `sample`에 선택 필드 `fps`·`max_frame_ms`(0 이상)를 넣었고 집계가 평균 29.5fps 기준(카메라 30fps 유지, 12/07 사용자 결정)을 함께 본다. 실행 로그(`log_event`)·평가·표준 로그와는 관계가 없다. SPEC_MOBILE이 승인되면 `docs/SPEC.md`로 옮긴다.
 
 ## 명세서 반영 완료 (2026-11-12)
 

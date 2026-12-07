@@ -21,7 +21,9 @@ import statistics
 from pathlib import Path
 
 LIMIT_CM = 30.0  # SPEC_MOBILE 4.6 [확정, 계획서]: mean error of the 9 values
-FPS_MIN = 30.0  # SPEC_MOBILE 1, 11 [결정 11/24]: mean frame rate over the whole run
+FPS_MIN = 29.5  # SPEC_MOBILE 1, 11 [결정 11/24, 12/07]: keep the camera's 30 fps. The screen is locked to it,
+#                 so the mean sits just under 30 (S26: 29.96)
+HITCH_MS = 50.0  # a frame longer than 1.5 frames at 30 fps is a visible hitch
 TAPE_FIELDS = ["mark", "target", "error_cm", "method", "note"]
 
 
@@ -70,6 +72,8 @@ def walk_summary(lines: list[dict]) -> dict:
         "fps_mean": round(statistics.fmean(fps), 1) if fps else None,
         "fps_min": min(fps) if fps else None,
         "max_frame_ms": max(slowest) if slowest else None,
+        "fps_samples": len(fps),
+        "hitch_samples": sum(1 for ms in slowest if ms > HITCH_MS),
     }
 
 
@@ -166,7 +170,8 @@ def report(summary: dict, found: list[dict], result: dict | None) -> str:
     if summary["fps_mean"] is not None:
         ok = "통과" if summary["fps_mean"] >= FPS_MIN else "미달"
         out.append(f"  화면 평균 {summary['fps_mean']} fps (최저 표본 {summary['fps_min']}, 가장 긴 프레임 "
-                   f"{summary['max_frame_ms']} ms) → {ok} (기준 평균 ≥ {FPS_MIN:g} fps)")
+                   f"{summary['max_frame_ms']} ms, {HITCH_MS:g} ms 넘는 프레임이 있던 표본 "
+                   f"{summary['hitch_samples']}/{summary['fps_samples']}) → {ok} (기준 평균 ≥ {FPS_MIN:g} fps)")
     for m in found:
         out.append(f"  기록 {m['mark']}: t={m['t_s']}초, 정렬 #{m['alignment']}, 정렬 뒤 {m['since_confirm_m']} m · "
                    f"{m['since_confirm_s']}초, 카메라(건물) {m['cam']}")

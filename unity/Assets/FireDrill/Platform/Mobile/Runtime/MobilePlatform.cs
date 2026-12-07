@@ -264,8 +264,22 @@ namespace FireDrill.Platform.Mobile
         private void OnApplicationPause(bool paused)
         {
             _appPaused = paused;
-            if (paused) LoseTracking("app paused");
+            if (!paused) return;
+            _frameStatsStale = true; // the time away is not screen time
+            LoseTracking("app paused", "앱이 잠시 멈췄음");
         }
+
+        /// <summary>Why ARCore stopped tracking, in words for the instructor screen (the diag log keeps the enum name).</summary>
+        private static string TrackingLossLabel(NotTrackingReason reason) => reason switch
+        {
+            NotTrackingReason.InsufficientLight => "너무 어두움",
+            NotTrackingReason.InsufficientFeatures => "카메라에 보이는 무늬가 적음 (흰 벽 등)",
+            NotTrackingReason.ExcessiveMotion => "너무 빨리 움직임",
+            NotTrackingReason.Initializing => "추적 준비 중",
+            NotTrackingReason.Relocalizing => "위치를 다시 찾는 중",
+            NotTrackingReason.CameraUnavailable => "카메라를 쓸 수 없음",
+            _ => "카메라가 주변을 놓침",
+        };
 
         /// <summary>Test seams (PlayMode, no ARCore in the editor): session tracking and the camera world pose.</summary>
         internal Func<bool> TrackingProbe;
@@ -282,7 +296,8 @@ namespace FireDrill.Platform.Mobile
             if (_cfg.Handheld.TouchControls && !Wearing) UpdateAbortButton();
             if (!SessionTracking)
             {
-                if (_space.Tracking || _awaitConfirm || _placed) LoseTracking("tracking lost: " + ARSession.notTrackingReason);
+                if (_space.Tracking || _awaitConfirm || _placed)
+                    LoseTracking("tracking lost: " + ARSession.notTrackingReason, TrackingLossLabel(ARSession.notTrackingReason));
                 else DiagLoss(_appPaused ? "app paused" : "not tracking: " + ARSession.notTrackingReason);
                 DiagTick(null);
                 return;
@@ -321,7 +336,9 @@ namespace FireDrill.Platform.Mobile
             if (_cfg.Handheld.TouchControls && !Wearing) HandleWorldTouch();
         }
 
-        private void LoseTracking(string why)
+        /// <param name="why">Reason for the log and diag file (English, stable).</param>
+        /// <param name="shown">The same reason in words for the screen.</param>
+        private void LoseTracking(string why, string shown)
         {
             if (_space.Tracking || _space.Ready || _awaitConfirm) Debug.Log("[FireDrill] mobile " + why + " → realign A/B");
             DiagLoss(why);
@@ -333,7 +350,7 @@ namespace FireDrill.Platform.Mobile
             if (Wearing) WearStep = WearStep.Off; // the trainee stops; the instructor takes the phone out and realigns
             if (_outlines != null) _outlines.SetActive(false);
             ResetTouch();
-            _feedback = $"위치 추적을 잃었습니다 ({why}). A부터 다시 짚으세요.";
+            _feedback = $"위치 추적을 잃었습니다 ({shown}). A부터 다시 짚으세요.";
         }
 
         // ---- two-point alignment by touch (handheld, before training) ----------------------------

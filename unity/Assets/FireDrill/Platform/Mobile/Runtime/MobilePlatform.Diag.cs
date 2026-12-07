@@ -33,6 +33,7 @@ namespace FireDrill.Platform.Mobile
         private int _frames;
         private double _framesSince = -1;
         private float _slowestFrameS;
+        private bool _frameStatsStale; // set while the app was paused: restart the count at the next frame
 
         /// <summary>The open diagnostic log, or null (diag disabled, or the file could not be made).</summary>
         public DiagLog Diag => _diag != null && _diag.Open ? _diag : null;
@@ -123,8 +124,19 @@ namespace FireDrill.Platform.Mobile
             HookFlow();
             if (_walkCheck && _space.Ready && _outlines != null && !_outlines.activeSelf) _outlines.SetActive(true);
 
-            _frames++;
-            _slowestFrameS = Mathf.Max(_slowestFrameS, Time.unscaledDeltaTime);
+            if (_frameStatsStale)
+            {
+                // First frame after a pause: its delta is the time away, not a slow frame.
+                _frameStatsStale = false;
+                _frames = 0;
+                _framesSince = Now;
+                _slowestFrameS = 0f;
+            }
+            else
+            {
+                _frames++;
+                _slowestFrameS = Mathf.Max(_slowestFrameS, Time.unscaledDeltaTime);
+            }
             if (Diag == null || Now < _nextSample) return;
             _nextSample = Now + Mathf.Max(0.05f, _cfg.Diag.SampleIntervalS);
             var sample = PoseData(world);
