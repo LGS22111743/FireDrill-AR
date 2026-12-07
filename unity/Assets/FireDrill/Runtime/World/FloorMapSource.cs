@@ -107,7 +107,7 @@ namespace FireDrill.Runtime
         {
             problems = new List<string>();
             notes = new List<string>();
-            if (!File.Exists(floorMapPath)) { problems.Add("no floor map saved yet"); return null; }
+            if (!File.Exists(floorMapPath)) { problems.Add("저장된 층 지도가 없습니다"); return null; }
             FloorMap map;
             try { map = FloorMap.Parse(File.ReadAllText(floorMapPath)); }
             catch (FloorMapException e) { problems.Add($"{Path.GetFileName(floorMapPath)}: {e.Message}"); return null; }
@@ -125,10 +125,10 @@ namespace FireDrill.Runtime
 
             var settings = mobile?.FloorMap;
             var text = Places(settings?.TextReplace, graph, plan);
-            // The tutorial names the start and errand zones: an editor default ("Room 3") would be said aloud.
+            // The tutorial names the start and errand zones: an editor default ("방 3") would be said aloud.
             foreach (var zone in map.Zones.Where(z => z.Id == plan.StartZone || z.Id == plan.ErrandZone))
                 if (zone.Name == FloorMapScenario.DefaultZoneName(zone.Type, zone.Id))
-                    notes.Add($"{zone.Id} keeps the default name \"{zone.Name}\", which the tutorial will say (rename it in the Zone tool)");
+                    notes.Add($"{zone.Id} 이름이 기본값 \"{zone.Name}\" 그대로라 튜토리얼에서 그대로 읽힙니다 (구역 버튼 > 마지막 이름 바꾸기)");
             return new RegisteredFloorMapSource(map, plan, graph, text, settings?.DoorGapSnapM ?? 0f);
         }
 

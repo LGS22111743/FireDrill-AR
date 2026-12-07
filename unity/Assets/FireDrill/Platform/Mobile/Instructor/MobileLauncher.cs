@@ -49,7 +49,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 configDir = PackedConfig.NeedsUnpack ? PackedConfig.Unpack() : ConfigSet.DefaultDirectory;
                 mobile = MobileRuntimeConfig.Load(configDir);
             }
-            catch (Exception e) { error = "config: " + e.Message; }
+            catch (Exception e) { error = "설정 파일 오류: " + e.Message; }
             var store = new FloorMapStore(Path.Combine(Application.persistentDataPath, "floormap"));
             floorMapPath = store.CurrentPath;
             saved = store.LoadCurrent(out mapError);
@@ -68,7 +68,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             catch (Exception e)
             {
                 trainingMap = null;
-                trainingProblems = new List<string> { "config: " + e.Message };
+                trainingProblems = new List<string> { "설정 파일 오류: " + e.Message };
             }
             foreach (var p in trainingProblems) Debug.Log("[FireDrill] floor map not ready: " + p);
             foreach (var n in trainingNotes) Debug.Log("[FireDrill] floor map note: " + n);
@@ -109,7 +109,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             }
             catch (Exception e)
             {
-                error = "floor registration: " + e.Message;
+                error = "층 등록을 열 수 없습니다: " + e.Message;
                 Debug.LogError("[FireDrill] " + error);
             }
         }
@@ -172,19 +172,19 @@ namespace FireDrill.Platform.Mobile.Instructor
             GUI.skin.box.wordWrap = true;
             GUI.skin.label.wordWrap = true;
 
-            string text = "FireDrill phone\n\n" + MapLine() + TrainingLine();
+            string text = "FireDrill 화재 대피 훈련\n\n" + MapLine() + TrainingLine();
             if (error != null) text += "\n\n" + error;
             GUI.Box(new Rect(20, 20, w - 40, h - 190), text);
             if (mobile != null)
             {
                 float bw = (w - 100) / 4;
                 GUI.enabled = trainingMap != null;
-                if (GUI.Button(new Rect(20, h - 150, bw, 120), "Training\n(this floor)")) StartTraining(registered: true);
+                if (GUI.Button(new Rect(20, h - 150, bw, 120), "훈련 시작\n(이 층)")) StartTraining(registered: true);
                 // Same map and wearing checks as training, then marks instead of a run (SPEC_MOBILE 4.6, PLAN M2).
-                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "Walk accuracy\n(M2 check)")) StartTraining(registered: true, walkCheck: true);
+                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "보행 정확도\n(M2 측정)")) StartTraining(registered: true, walkCheck: true);
                 GUI.enabled = true;
-                if (GUI.Button(new Rect(60 + 2 * bw, h - 150, bw, 120), "Demo building\n(test)")) StartTraining(registered: false);
-                if (GUI.Button(new Rect(80 + 3 * bw, h - 150, bw, 120), "Floor registration\n(instructor)")) StartRegistration();
+                if (GUI.Button(new Rect(60 + 2 * bw, h - 150, bw, 120), "데모 건물\n(시험용)")) StartTraining(registered: false);
+                if (GUI.Button(new Rect(80 + 3 * bw, h - 150, bw, 120), "층 등록\n(교관)")) StartRegistration();
             }
             GUI.matrix = matrix;
         }
@@ -194,23 +194,23 @@ namespace FireDrill.Platform.Mobile.Instructor
             if (saved == null) return "";
             const int max = 4;
             string Lines(List<string> list) => string.Join("\n", list.Take(max).Select(x => "- " + x)) +
-                                               (list.Count > max ? $"\n- ... {list.Count - max} more" : "");
-            string notes = trainingNotes.Count > 0 ? "\nLeft out on this floor:\n" + Lines(trainingNotes) : "";
-            if (trainingMap == null) return "\n\nNot ready for training. Fix in Floor registration:\n" + Lines(trainingProblems) + notes;
+                                               (list.Count > max ? $"\n- … 외 {list.Count - max}개" : "");
+            string notes = trainingNotes.Count > 0 ? "\n참고 (이 층에서 빠지는 것):\n" + Lines(trainingNotes) : "";
+            if (trainingMap == null) return "\n\n아직 훈련할 수 없습니다. 층 등록에서 고칠 것:\n" + Lines(trainingProblems) + notes;
             var plan = trainingMap.Plan;
             var graph = trainingMap.Graph;
-            return $"\n\nReady for training: start in {graph.Zone(plan.StartZone).Name}, document in {graph.Zone(plan.ErrandZone).Name}, " +
-                   $"fire in {graph.Zone(plan.Scenario.Fire.OriginZone).Name}." + notes;
+            return $"\n\n훈련 준비 완료: 출발 {graph.Zone(plan.StartZone).Name}, 서류 {graph.Zone(plan.ErrandZone).Name}, " +
+                   $"불 {graph.Zone(plan.Scenario.Fire.OriginZone).Name}" + notes;
         }
 
         string MapLine()
         {
-            if (mapError != null) return "Saved floor map cannot be read: " + mapError;
-            string draft = hasDraft ? "\nA registration draft is in progress (Floor registration > Continue draft)." : "";
-            if (saved == null) return "No floor map saved yet." + draft;
+            if (mapError != null) return "저장된 층 지도를 읽을 수 없습니다: " + mapError;
+            string draft = hasDraft ? "\n등록하던 임시 저장본이 있습니다 (층 등록 > 임시 저장 이어 하기)." : "";
+            if (saved == null) return "저장된 층 지도가 아직 없습니다. 먼저 '층 등록'을 하세요." + draft;
             int doors = saved.Edges.Count(e => e.Type == EdgeType.Door);
-            return $"Floor map v{saved.Version} ({saved.BuildingId}): {saved.Zones.Count} zones, {saved.Edges.Count} doorways " +
-                   $"({doors} doors), {saved.Objects.Count} objects, A-B {saved.Anchors.BaselineM:F2} m, saved {saved.CreatedAt}" + draft;
+            return $"층 지도 v{saved.Version} ({saved.BuildingId}): 구역 {saved.Zones.Count}개, 출입구 {saved.Edges.Count}개 " +
+                   $"(문 {doors}개), 물건 {saved.Objects.Count}개, A-B {saved.Anchors.BaselineM:F2} m, 저장 {saved.CreatedAt}" + draft;
         }
     }
 }

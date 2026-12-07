@@ -15,6 +15,9 @@ namespace FireDrill.Platform.Mobile.Display
     {
         public static readonly string[] Names =
             { "scale", "lens_separation_mm", "horizontal_offset_mm", "vertical_offset_mm", "k1", "k2" };
+        /// <summary>What the wearer reads for <see cref="Names"/> (same order).</summary>
+        public static readonly string[] Labels =
+            { "배율 (scale)", "렌즈 간격 mm", "가로 위치 mm", "세로 위치 mm", "왜곡 k1", "왜곡 k2" };
 
         private LensCompositor _lens;
         private VolumeKeyHub _hub;
@@ -154,7 +157,7 @@ namespace FireDrill.Platform.Mobile.Display
             _style ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
             _style.fontSize = Mathf.Max(12, Screen.height / 30);
             _style.normal.textColor = Color.yellow;
-            string text = $"{Names[Index]} = {Value(Index):0.###}\nVOL+/- adjust · hold VOL+ next · hold VOL- save";
+            string text = $"{Labels[Index]} = {Value(Index):0.###}\n볼륨 +/− 조정 · 볼륨 + 길게: 다음 값 · 볼륨 − 길게: 저장";
             var l = _lens.Layout;
             float boxW = Mathf.Max(1, l.SplitX * 0.9f), boxH = Screen.height / 4f;
             foreach (float cx in new[] { l.LeftX, l.RightX }) // GUI y grows downwards

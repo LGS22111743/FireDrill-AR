@@ -77,7 +77,7 @@ namespace FireDrill.Platform.Mobile.Instructor
         {
             var list = issues.ToList();
             var shown = list.Take(max).Select(i => i.ToString());
-            return string.Join("\n", shown) + (list.Count > max ? $"\n... {list.Count - max} more" : "");
+            return string.Join("\n", shown) + (list.Count > max ? $"\n… 외 {list.Count - max}개" : "");
         }
 
         static void WriteAtomic(string path, string text)

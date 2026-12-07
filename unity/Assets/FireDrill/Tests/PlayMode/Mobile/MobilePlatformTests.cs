@@ -590,6 +590,10 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual(2.0, (double)align["data"]["baseline_m"], 1e-3);
             Assert.Contains("confirm", types);
             Assert.Contains("flow", types);
+            var samples = lines.Where(l => (string)l["type"] == "sample").ToList();
+            Assert.IsNull(samples[0]["data"]["fps"], "no frame rate before a whole interval");
+            Assert.IsTrue(samples.Skip(1).All(l => (double)l["data"]["fps"] > 0 && (double)l["data"]["max_frame_ms"] > 0),
+                          "every later sample has the frame rate (SPEC_MOBILE 11)");
             CollectionAssert.IsSubsetOf(new[] { "put_on", "standing", "door_check", "done" },
                 lines.Where(l => (string)l["type"] == "wear").Select(l => (string)l["data"]["step"]).ToList());
             Assert.Greater(types.Count(t => t == "sample"), 2, "a walking sample every sample_interval_s");

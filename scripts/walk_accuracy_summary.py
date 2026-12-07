@@ -1,6 +1,6 @@
 """Walk accuracy check (SPEC_MOBILE 4.6, PLAN M2) from the phone's diagnostic log and the tape measurements.
 
-On the phone: menu > "Walk accuracy (M2 check)". Align A/B, wear, confirm the door outline, then record a mark
+On the phone: menu > "보행 정확도 (M2 측정)". Align A/B, wear, confirm the door outline, then record a mark
 (short VOL+) right after the alignment, at the corridor end and back at the start. At every mark a helper tapes the
 distance between 3 outline corners or handle dots (not used for the alignment) and the real ones.
 
@@ -21,6 +21,7 @@ import statistics
 from pathlib import Path
 
 LIMIT_CM = 30.0  # SPEC_MOBILE 4.6 [확정, 계획서]: mean error of the 9 values
+FPS_MIN = 30.0  # SPEC_MOBILE 1, 11 [결정 11/24]: mean frame rate over the whole run
 TAPE_FIELDS = ["mark", "target", "error_cm", "method", "note"]
 
 
@@ -49,6 +50,8 @@ def walk_summary(lines: list[dict]) -> dict:
     gaps = [b["t_s"] - a["t_s"] for a, b in zip(samples, samples[1:])]
     walked = max((line["data"].get("walked_m", 0.0) for line in lines if isinstance(line.get("data"), dict)), default=0.0)
     aligns = of_type(lines, "align")
+    fps = [s["data"]["fps"] for s in samples if "fps" in s["data"]]
+    slowest = [s["data"]["max_frame_ms"] for s in samples if "max_frame_ms" in s["data"]]
     return {
         "session": lines[0]["session"] if lines else None,
         "building_id": session.get("building_id"),
@@ -64,6 +67,9 @@ def walk_summary(lines: list[dict]) -> dict:
         "rejected_alignments": sum(1 for a in aligns if not a["data"]["ok"]),
         "door_check_rejects": len(of_type(lines, "reject")),
         "confirms": len(of_type(lines, "confirm")),
+        "fps_mean": round(statistics.fmean(fps), 1) if fps else None,
+        "fps_min": min(fps) if fps else None,
+        "max_frame_ms": max(slowest) if slowest else None,
     }
 
 
@@ -157,6 +163,10 @@ def report(summary: dict, found: list[dict], result: dict | None) -> str:
            f"(간격 중앙값 {summary['sample_gap_s']}초), 추적 상실 {summary['tracking_losses']}회, "
            f"위치 점프 {summary['jumps']}회, 정렬 {summary['alignments']}회(거부 {summary['rejected_alignments']}, "
            f"문틀 불일치 {summary['door_check_rejects']})"]
+    if summary["fps_mean"] is not None:
+        ok = "통과" if summary["fps_mean"] >= FPS_MIN else "미달"
+        out.append(f"  화면 평균 {summary['fps_mean']} fps (최저 표본 {summary['fps_min']}, 가장 긴 프레임 "
+                   f"{summary['max_frame_ms']} ms) → {ok} (기준 평균 ≥ {FPS_MIN:g} fps)")
     for m in found:
         out.append(f"  기록 {m['mark']}: t={m['t_s']}초, 정렬 #{m['alignment']}, 정렬 뒤 {m['since_confirm_m']} m · "
                    f"{m['since_confirm_s']}초, 카메라(건물) {m['cam']}")

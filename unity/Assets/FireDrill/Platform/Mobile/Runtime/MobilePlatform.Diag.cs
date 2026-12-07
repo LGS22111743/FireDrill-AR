@@ -29,6 +29,10 @@ namespace FireDrill.Platform.Mobile
         private bool _walkCheck;
         private int _marks;
         private double _confirmWalkedM, _confirmT;
+        // Frame rate between samples (SPEC_MOBILE 11: mean 30 fps or more over the whole run).
+        private int _frames;
+        private double _framesSince = -1;
+        private float _slowestFrameS;
 
         /// <summary>The open diagnostic log, or null (diag disabled, or the file could not be made).</summary>
         public DiagLog Diag => _diag != null && _diag.Open ? _diag : null;
@@ -119,9 +123,20 @@ namespace FireDrill.Platform.Mobile
             HookFlow();
             if (_walkCheck && _space.Ready && _outlines != null && !_outlines.activeSelf) _outlines.SetActive(true);
 
+            _frames++;
+            _slowestFrameS = Mathf.Max(_slowestFrameS, Time.unscaledDeltaTime);
             if (Diag == null || Now < _nextSample) return;
             _nextSample = Now + Mathf.Max(0.05f, _cfg.Diag.SampleIntervalS);
-            Diag.Write("sample", PoseData(world));
+            var sample = PoseData(world);
+            if (_framesSince >= 0 && Now > _framesSince)
+            {
+                sample["fps"] = R((float)(_frames / (Now - _framesSince)));
+                sample["max_frame_ms"] = R(_slowestFrameS * 1000f);
+            }
+            _frames = 0;
+            _framesSince = Now;
+            _slowestFrameS = 0f;
+            Diag.Write("sample", sample);
         }
 
         /// <summary>Camera pose, alignment and walking state shared by samples and marks.</summary>
@@ -265,12 +280,12 @@ namespace FireDrill.Platform.Mobile
         private void DrawWalkCheck(float w)
         {
             if (!_space.Ready) return;
-            string file = DiagPath != null ? Path.GetFileName(DiagPath) : "no diagnostic log (mobile_runtime.diag)";
+            string file = DiagPath != null ? Path.GetFileName(DiagPath) : "진단 로그 꺼짐 (mobile_runtime.diag)";
             GUI.Box(new Rect(10, Screen.height / GuiScale - 160, w - 20, 84),
-                $"Walk accuracy check (SPEC_MOBILE 4.6): {_marks} marks, {WalkedM - _confirmWalkedM:0.0} m walked since alignment #{_alignment}.\n" +
-                "Record at 1) right after the alignment 2) the corridor end 3) back at the start; tape 3 outline corners or handles each time.\n" +
-                "Log: " + file);
-            if (GUI.Button(RecordRect, $"Record point {_marks + 1}")) Mark();
+                $"보행 정확도 측정 (모바일 명세 4.6): 기록 {_marks}회, 정렬 #{_alignment} 뒤 {WalkedM - _confirmWalkedM:0.0} m 걸음\n" +
+                "① 정렬 직후 ② 복도 끝 ③ 출발점에서 기록하고, 그때마다 윤곽 모서리·손잡이 3곳을 줄자로 잽니다.\n" +
+                "로그: " + file);
+            if (GUI.Button(RecordRect, $"{_marks + 1}번째 지점 기록")) Mark();
         }
 
         private static float R(float v) => (float)Math.Round(v, 3);

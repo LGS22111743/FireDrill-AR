@@ -180,7 +180,7 @@ namespace FireDrill.Platform.Mobile
             {
                 _placed = false;
                 _step = 0;
-                _feedback = "Door outline did not match. Tap A and B again.";
+                _feedback = "문틀 윤곽이 맞지 않았습니다. A와 B를 다시 짚으세요.";
                 DiagReject("door outline did not match (worn)");
                 Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the worn door check");
                 StopWearing("door outline did not match");
@@ -321,11 +321,11 @@ namespace FireDrill.Platform.Mobile
         private void DrawWearPanel(float w)
         {
             GUI.Box(new Rect(10, 10, w - 20, 90),
-                "A/B accepted. Keep this view, put the phone into the head case, then press Wear.\n" +
-                "Worn: short VOL+ = next step, short VOL- = back here, hold a volume key = stop.");
-            if (GUI.Button(WearRect, "Wear")) BeginWearing();
-            if (GUI.Button(TuneRect, "Tune lenses, wear")) BeginWearing(tuneLens: true);
-            if (GUI.Button(RealignRect, "Tap A/B again"))
+                "A·B 정렬 완료. '착용'을 누른 뒤 폰을 천천히 머리 케이스에 넣으세요 (화면은 그대로 두고).\n" +
+                "착용 중: 볼륨 + 짧게 = 다음 단계, 볼륨 − 짧게 = 이 화면으로, 볼륨 키 길게 = 멈추기");
+            if (GUI.Button(WearRect, "착용")) BeginWearing();
+            if (GUI.Button(TuneRect, "렌즈 조정 후 착용")) BeginWearing(tuneLens: true);
+            if (GUI.Button(RealignRect, "A·B 다시 짚기"))
             {
                 _placed = false;
                 _step = 0;
@@ -336,7 +336,7 @@ namespace FireDrill.Platform.Mobile
         /// <summary>Aligned but out of the case (after a retry, or the instructor took it off): wear again.</summary>
         private void DrawWearAgainButton()
         {
-            if (GUI.Button(WearAgainRect, "Wear again")) BeginWearing();
+            if (GUI.Button(WearAgainRect, "다시 착용")) BeginWearing();
         }
     }
 }

@@ -91,6 +91,18 @@ namespace FireDrill.Platform.Mobile.Instructor
         bool hideGui;
 
         bool Tracking => ARSession.state == ARSessionState.SessionTracking;
+
+        static string SessionLabel => ARSession.state switch
+        {
+            ARSessionState.SessionTracking => "추적 중",
+            ARSessionState.SessionInitializing => "위치 잡는 중",
+            ARSessionState.Ready => "준비됨",
+            ARSessionState.CheckingAvailability => "AR 확인 중",
+            ARSessionState.Installing => "AR 설치 중",
+            ARSessionState.NeedsInstall => "AR 설치 필요",
+            ARSessionState.Unsupported => "AR 미지원",
+            _ => "AR 꺼짐",
+        };
         float UiScale => Mathf.Min(Screen.width / 800f, Screen.height / 400f);
         static Vector2 Crosshair => new Vector2(Screen.width, Screen.height) / 2;
 
@@ -113,7 +125,7 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         void OnApplicationPause(bool paused)
         {
-            if (paused) LoseAlignment("App paused.");
+            if (paused) LoseAlignment("앱이 잠시 멈췄습니다.");
         }
 
         void LoseAlignment(string why)
@@ -124,7 +136,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             {
                 store.SaveDraft(draft);
                 stage = Stage.AnchorA;
-                feedback = why + " Draft kept. Tap A and B again to continue.";
+                feedback = why + " 임시 저장해 두었습니다. A와 B를 다시 짚으면 이어서 할 수 있습니다.";
             }
         }
 
@@ -135,7 +147,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 if (keyboard.status == TouchScreenKeyboard.Status.Done) keyboardDone?.Invoke(keyboard.text);
                 keyboard = null;
             }
-            if (!Tracking && (aligned || stage == Stage.AnchorB)) LoseAlignment("Tracking lost.");
+            if (!Tracking && (aligned || stage == Stage.AnchorB)) LoseAlignment("위치 추적을 잃었습니다.");
             HandleTouch();
         }
 
@@ -151,7 +163,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             };
             newMap = true;
             stage = Stage.AnchorA;
-            feedback = "New map. The saved map stays until Save passes all checks.";
+            feedback = "새 지도입니다. '저장'이 모든 검사를 통과하기 전까지 기존 저장본은 그대로 남습니다.";
         }
 
         void BeginEdit(FloorMap from, string what)
@@ -159,7 +171,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             draft = from.Clone();
             newMap = false;
             stage = Stage.AnchorA;
-            feedback = $"{what}: tap the same A and B as registered (see notes and photos).";
+            feedback = $"{what}: 등록 때와 같은 A와 B를 짚으세요 (메모와 사진 참고).";
         }
 
         // ── input ──────────────────────────────────────────────────────────────
@@ -206,23 +218,23 @@ namespace FireDrill.Platform.Mobile.Instructor
                     if (rays.Raycast(pixel, hits, TrackableType.PlaneWithinPolygon))
                         foreach (var h in hits)
                             if (h.trackable is ARPlane p && p.alignment == PlaneAlignment.HorizontalUp) { world = h.pose.position; return true; }
-                    why = "No tracked floor there. Pan slowly and try again.";
+                    why = "그곳에서 바닥면을 찾지 못했습니다. 폰을 천천히 움직이며 다시 누르세요.";
                     return false;
                 case Surface.Floor:
-                    return Intersect(new Plane(Vector3.up, worldA), sight, out world, out why, "Tap a visible point on the floor.");
+                    return Intersect(new Plane(Vector3.up, worldA), sight, out world, out why, "화면에 보이는 바닥에 + 를 맞추세요.");
                 case Surface.DoorPlane:
                 {
                     var e = PlaneEdge;
                     var l = ToWorld(e.JambLeft);
                     var r = ToWorld(e.JambRight);
-                    return Intersect(new Plane(Vector3.Cross(r - l, Vector3.up).normalized, l), sight, out world, out why, "Face the doorway and aim inside its frame.");
+                    return Intersect(new Plane(Vector3.Cross(r - l, Vector3.up).normalized, l), sight, out world, out why, "출입구를 정면으로 보고 문틀 안쪽을 겨누세요.");
                 }
                 default:
                 {
                     var foot = ToWorld(objectFloor);
                     var normal = Vector3.ProjectOnPlane(view.transform.position - foot, Vector3.up);
-                    if (normal.sqrMagnitude < 1e-4f) { why = "Step back from the object."; return false; }
-                    return Intersect(new Plane(normal.normalized, foot), sight, out world, out why, "Aim at the object above its floor point.");
+                    if (normal.sqrMagnitude < 1e-4f) { why = "물건에서 조금 물러나세요."; return false; }
+                    return Intersect(new Plane(normal.normalized, foot), sight, out world, out why, "바닥 점 위의 물건을 겨누세요.");
                 }
             }
         }
@@ -268,8 +280,8 @@ namespace FireDrill.Platform.Mobile.Instructor
             float above = view.transform.position.y - world.y;
             if (above < settings.handHeightMin || above > settings.handHeightMax)
             {
-                feedback = $"Camera is {above:F2} m above that plane; hand height is {settings.handHeightMin:F1}-{settings.handHeightMax:F1} m. " +
-                           "It is probably not the floor. Hold the phone normally and tap A again.";
+                feedback = $"카메라가 그 면에서 {above:F2} m 위에 있습니다 (손 높이는 {settings.handHeightMin:F1}-{settings.handHeightMax:F1} m). " +
+                           "바닥이 아닌 것 같습니다. 폰을 평소처럼 들고 A를 다시 누르세요.";
                 return;
             }
             worldA = world;
@@ -283,10 +295,10 @@ namespace FireDrill.Platform.Mobile.Instructor
             var r = TwoPointAlignment.Solve(new Vec3(worldA.x, worldA.y, worldA.z), new Vec3(world.x, world.y, world.z), saved, settings.Limits);
             switch (r.Status)
             {
-                case AlignmentStatus.BaselineTooShort: feedback = $"A-B is {r.BaselineM:F2} m; needs {settings.minBaseline:F1} m or more (3 m recommended)."; return;
-                case AlignmentStatus.HeightMismatch: feedback = $"B is {r.HeightDiffM:F2} m off the A floor height. Tap a floor corner."; return;
+                case AlignmentStatus.BaselineTooShort: feedback = $"A-B가 {r.BaselineM:F2} m입니다. {settings.minBaseline:F1} m 이상이어야 합니다 (3 m 권장)."; return;
+                case AlignmentStatus.HeightMismatch: feedback = $"B가 A 바닥 높이와 {r.HeightDiffM:F2} m 다릅니다. 바닥 모서리를 누르세요."; return;
                 case AlignmentStatus.BaselineMismatch:
-                    feedback = $"A-B is {r.BaselineM:F2} m, registered {saved:F2} m. Check A/B points and order, then tap A again.";
+                    feedback = $"A-B가 {r.BaselineM:F2} m, 등록값은 {saved:F2} m입니다. A·B 위치와 순서를 확인하고 A부터 다시 누르세요.";
                     stage = Stage.AnchorA;
                     return;
             }
@@ -299,10 +311,10 @@ namespace FireDrill.Platform.Mobile.Instructor
                 draft.Anchors.A.Pos = new Vec3(0, 0, 0);
                 draft.Anchors.B.Pos = new Vec3(0, 0, draft.Anchors.BaselineM);
                 store.SaveDraft(draft);
-                feedback = $"Baseline {draft.Anchors.BaselineM:F2} m. Take guide photos of A and B, then register zones.";
+                feedback = $"A-B 거리 {draft.Anchors.BaselineM:F2} m. A·B 안내 사진을 찍은 뒤 구역을 등록하세요.";
             }
-            else feedback = $"Aligned: A-B {r.BaselineM:F2} m (registered {saved:F2}, diff {r.BaselineErrorM * 100:F1} cm). " +
-                            "A/B order is not proven until a door outline matches.";
+            else feedback = $"정렬됨: A-B {r.BaselineM:F2} m (등록 {saved:F2}, 차이 {r.BaselineErrorM * 100:F1} cm). " +
+                            "A·B 순서는 문틀 윤곽이 맞아야 확인됩니다.";
             stage = Stage.Edit;
         }
 
@@ -336,16 +348,16 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         void FinishZone()
         {
-            if (zonePoints.Count < 3) { feedback = "A zone needs at least 3 corners."; return; }
+            if (zonePoints.Count < 3) { feedback = "구역은 모서리가 3개 이상 필요합니다."; return; }
             var poly = new List<Vec2>(zonePoints);
             if (FloorMapGeometry.SignedArea(poly) < 0) poly.Reverse(); // store counter-clockwise whatever the tap order
-            if (FloorMapGeometry.SignedArea(poly) <= 0) { feedback = "Corners are in a line. Tap the corners around the zone."; return; }
+            if (FloorMapGeometry.SignedArea(poly) <= 0) { feedback = "모서리가 한 줄로 놓였습니다. 구역을 둘러싸는 모서리를 누르세요."; return; }
             var type = ZoneTypes[zoneType];
             string id = NextId($"z_{Snake(type)}_", draft.Zones.Select(z => z.Id));
             draft.Zones.Add(new FloorZone { Id = id, Type = type, Name = FloorMapScenario.DefaultZoneName(type, id), Polygon = poly, CeilingH = ceiling });
             zonePoints.Clear();
             Changed();
-            feedback = $"Saved {id} ({FloorMapGeometry.SignedArea(poly):F1} m2). Rename it or tap the next zone.";
+            feedback = $"{id} 저장 ({FloorMapGeometry.SignedArea(poly):F1} m²). 이름을 바꾸거나 다음 구역을 누르세요.";
         }
 
         void CaptureEdge(Vec3 p)
@@ -361,7 +373,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                     WarnNearAnchors(p);
                     return;
                 case 1:
-                    if (Vec2.Distance(p.Xz, edge.JambLeft.Xz) < settings.distanceTolerance) { feedback = "Second jamb is too close to the first."; return; }
+                    if (Vec2.Distance(p.Xz, edge.JambLeft.Xz) < settings.distanceTolerance) { feedback = "두 번째 문틀이 첫 번째와 너무 가깝습니다."; return; }
                     edge.JambRight = p;
                     WarnNearAnchors(p);
                     if (type == EdgeType.Door) { edgeStep = 2; return; }
@@ -370,21 +382,21 @@ namespace FireDrill.Platform.Mobile.Instructor
                 case 2:
                 {
                     float h = p.Y - Math.Max(edge.JambLeft.Y, edge.JambRight.Y);
-                    if (h < settings.minimumDoorHeight) { feedback = $"Top is only {h:F2} m above the floor. Aim at the lintel."; return; }
+                    if (h < settings.minimumDoorHeight) { feedback = $"윗부분이 바닥에서 {h:F2} m밖에 안 됩니다. 문틀 윗부분을 겨누세요."; return; }
                     edge.TopY = p.Y;
                     edgeStep = 3;
-                    feedback = $"Doorway {DoorSize(edge)}. Compare with a tape; Undo last if it is off.";
+                    feedback = $"출입구 {DoorSize(edge)}. 줄자로 재 보고 다르면 '마지막 취소'.";
                     return;
                 }
                 case 3:
                 {
-                    if (!doorClosed) { feedback = "Close the door first, then press \"Door is closed\"."; return; }
+                    if (!doorClosed) { feedback = "먼저 문을 닫고 '문 닫았음'을 누르세요."; return; }
                     var dir = new Vector2(edge.JambRight.X - edge.JambLeft.X, edge.JambRight.Z - edge.JambLeft.Z);
                     float along = Vector2.Dot(new Vector2(p.X - edge.JambLeft.X, p.Z - edge.JambLeft.Z), dir.normalized);
                     if (p.Y < settings.handleMinHeight || p.Y > settings.handleMaxHeight ||
                         along < -settings.distanceTolerance || along > dir.magnitude + settings.distanceTolerance)
                     {
-                        feedback = $"Handle must be {settings.handleMinHeight:F1}-{settings.handleMaxHeight:F1} m high, inside this doorway (got {p.Y:F2} m).";
+                        feedback = $"손잡이는 이 출입구 안쪽, 높이 {settings.handleMinHeight:F1}-{settings.handleMaxHeight:F1} m여야 합니다 (잰 값 {p.Y:F2} m).";
                         return;
                     }
                     edge.Handle = p;
@@ -399,7 +411,7 @@ namespace FireDrill.Platform.Mobile.Instructor
         {
             float d = FloorMapGeometry.DistanceToAnchors(p, draft.Anchors.BaselineM);
             if (d < settings.minAnchorToDoor)
-                feedback = $"This jamb is {d:F2} m from A/B (< {settings.minAnchorToDoor:F1} m): saved, but this doorway cannot be the independent check.";
+                feedback = $"이 문틀은 A·B에서 {d:F2} m (< {settings.minAnchorToDoor:F1} m): 저장은 되지만 독립 확인용 문으로는 못 씁니다.";
         }
 
         void FinishEdge()
@@ -417,14 +429,14 @@ namespace FireDrill.Platform.Mobile.Instructor
             edgeStep = 4; // review: from/to/handle side buttons
             doorClosed = false;
             feedback = (edge.From == "" || edge.To == "" || edge.From == edge.To
-                ? $"{edge.Id} saved, but the zones either side were not found. Pick them with the From/To buttons."
-                : $"{edge.Id}: {edge.From} <-> {edge.To}.") + $" {DoorSize(edge)}.";
+                ? $"{edge.Id} 저장. 양쪽 구역을 찾지 못했습니다. '앞 구역'·'뒤 구역' 버튼으로 고르세요."
+                : $"{edge.Id}: {edge.From} ↔ {edge.To}.") + $" {DoorSize(edge)}.";
         }
 
         /// <summary>Registered width (jamb to jamb on the floor) and height (floor to lintel) for a tape check.</summary>
         static string DoorSize(FloorEdge e) =>
-            e.TopY == null ? $"{e.Width:F2} m wide"
-                           : $"{e.Width:F2} m wide x {e.TopY.Value - Math.Max(e.JambLeft.Y, e.JambRight.Y):F2} m high";
+            e.TopY == null ? $"폭 {e.Width:F2} m"
+                           : $"폭 {e.Width:F2} m × 높이 {e.TopY.Value - Math.Max(e.JambLeft.Y, e.JambRight.Y):F2} m";
 
         void CycleEdgeZone(bool from)
         {
@@ -449,7 +461,7 @@ namespace FireDrill.Platform.Mobile.Instructor
         {
             if (objectStep == 0)
             {
-                if (FloorMapGeometry.ZoneAt(draft, p.X, p.Z) == null) { feedback = "That floor point is outside every zone. Register the zone first."; return; }
+                if (FloorMapGeometry.ZoneAt(draft, p.X, p.Z) == null) { feedback = "그 바닥 점은 어느 구역에도 없습니다. 구역부터 등록하세요."; return; }
                 objectFloor = new Vec3(p.X, 0, p.Z);
                 objectStep = 1;
                 return;
@@ -464,7 +476,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             draft.Objects.Add(new FloorObject { Id = id, Kind = k, Pos = pos, Movable = movable, Zone = FloorMapGeometry.ZoneAt(draft, pos.X, pos.Z) });
             objectStep = 0;
             Changed();
-            feedback = $"Saved {id} at {pos.Y:F2} m in {draft.Objects[draft.Objects.Count - 1].Zone}.";
+            feedback = $"{id} 저장: {draft.Objects[draft.Objects.Count - 1].Zone}, 높이 {pos.Y:F2} m.";
         }
 
         IReadOnlyList<string> NpcIds => scenario?.Npcs?.Select(n => n.Id).ToList() ?? (IReadOnlyList<string>)npcIdHints ?? Array.Empty<string>();
@@ -474,31 +486,31 @@ namespace FireDrill.Platform.Mobile.Instructor
         void CaptureNpc(Vec3 p)
         {
             string zone = FloorMapGeometry.ZoneAt(draft, p.X, p.Z);
-            if (zone == null) { feedback = "That point is outside every zone."; return; }
+            if (zone == null) { feedback = "그 점은 어느 구역에도 없습니다."; return; }
             string id = NextNpcId;
             draft.Npcs.RemoveAll(n => n.Id == id);
             draft.Npcs.Add(new FloorNpc { Id = id, Zone = zone, Pos = new Vec3(p.X, 0, p.Z) });
             Changed();
-            feedback = $"{id} starts in {zone}.";
+            feedback = $"{id} 시작 위치: {zone}.";
         }
 
         void CaptureFire(Vec3 p)
         {
             string zone = FloorMapGeometry.ZoneAt(draft, p.X, p.Z);
-            if (zone == null) { feedback = "That point is outside every zone."; return; }
+            if (zone == null) { feedback = "그 점은 어느 구역에도 없습니다."; return; }
             draft.Fire = new FloorFire { OriginZone = zone, Pos = new Vec3(p.X, 0, p.Z) };
             Changed();
-            feedback = $"Fire starts in {zone}.";
+            feedback = $"불이 시작되는 곳: {zone}.";
         }
 
         /// <summary>Where the trainee starts: the spawn of the zone that contains it, the only spawn in the map.</summary>
         void CaptureStart(Vec3 p)
         {
             string zone = FloorMapGeometry.ZoneAt(draft, p.X, p.Z);
-            if (zone == null) { feedback = "That point is outside every zone."; return; }
+            if (zone == null) { feedback = "그 점은 어느 구역에도 없습니다."; return; }
             foreach (var z in draft.Zones) z.Spawn = z.Id == zone ? new Vec3(p.X, 0, p.Z) : (Vec3?)null;
             Changed();
-            feedback = $"The trainee starts in {zone}.";
+            feedback = $"훈련생 출발 위치: {zone}.";
         }
 
         FloorZone StartZone => draft.Zones.FirstOrDefault(z => z.Spawn != null);
@@ -507,16 +519,16 @@ namespace FireDrill.Platform.Mobile.Instructor
         string MissingForTraining()
         {
             var missing = new List<string>();
-            if (!draft.Zones.Any(z => z.Type == ZoneType.Exit)) missing.Add("exit zone");
-            if (string.IsNullOrEmpty(draft.Fire.OriginZone)) missing.Add("fire zone");
-            if (StartZone == null) missing.Add("start point");
-            if (!draft.Objects.Any(o => o.Kind == ObjectKind.Document)) missing.Add("document (errand)");
+            if (!draft.Zones.Any(z => z.Type == ZoneType.Exit)) missing.Add("출구 구역");
+            if (string.IsNullOrEmpty(draft.Fire.OriginZone)) missing.Add("불 나는 곳");
+            if (StartZone == null) missing.Add("출발점");
+            if (!draft.Objects.Any(o => o.Kind == ObjectKind.Document)) missing.Add("심부름 서류");
             if (elevatorNpcHints.Length > 0 && !draft.Objects.Any(o => o.Kind == ObjectKind.ElevatorButton))
-                missing.Add($"elevator button ({string.Join(", ", elevatorNpcHints)} heads there)");
+                missing.Add($"엘리베이터 버튼 ({string.Join(", ", elevatorNpcHints)}이 그리로 감)");
             foreach (var id in NpcIds)
                 if (draft.Npcs.All(n => n.Id != id)) missing.Add(id);
-            if (!draft.Edges.Any(e => e.Type == EdgeType.Door)) missing.Add("a door");
-            return missing.Count == 0 ? "ready for training" : "still needed: " + string.Join(", ", missing);
+            if (!draft.Edges.Any(e => e.Type == EdgeType.Door)) missing.Add("문 1개 이상");
+            return missing.Count == 0 ? "훈련 준비 완료" : "아직 필요: " + string.Join(", ", missing);
         }
 
         // Registration check (SPEC_MOBILE 3 ②, 4.6): after the app was closed and realigned, tap where each
@@ -545,7 +557,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             int count = e.Handle == null ? CheckPoints.Length - 1 : CheckPoints.Length;
             if (checkStep >= count)
             {
-                feedback = $"{e.Id} mean {checkErrors.Average() * 100:F1} cm ({string.Join(", ", checkErrors.Select(x => (x * 100).ToString("F1")))}). Recorded in checks; Save to keep.";
+                feedback = $"{e.Id} 평균 {checkErrors.Average() * 100:F1} cm ({string.Join(", ", checkErrors.Select(x => (x * 100).ToString("F1")))}). 검사 기록에 넣었습니다. 남기려면 '저장'.";
                 checkStep = 0;
                 checkErrors.Clear();
             }
@@ -559,7 +571,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 case Tool.Zone when draft.Zones.Count > 0: draft.Zones.RemoveAt(draft.Zones.Count - 1); break;
                 // One registration step back: waiting for the top → retake the second jamb, waiting for the handle → retake the top.
                 case Tool.Edge when edgeStep == 1: edgeStep = 0; edge = null; return;
-                case Tool.Edge when edgeStep is 2 or 3: edgeStep--; if (edgeStep == 2) edge.TopY = null; doorClosed = false; feedback = "Step undone."; return;
+                case Tool.Edge when edgeStep is 2 or 3: edgeStep--; if (edgeStep == 2) edge.TopY = null; doorClosed = false; feedback = "한 단계 되돌렸습니다."; return;
                 case Tool.Start when StartZone != null: StartZone.Spawn = null; break;
                 case Tool.Edge when draft.Edges.Count > 0: draft.Edges.RemoveAt(draft.Edges.Count - 1); edge = null; edgeStep = 0; break;
                 case Tool.Object when objectStep == 1: objectStep = 0; return;
@@ -569,7 +581,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 default: return;
             }
             Changed();
-            feedback = "Removed the last one.";
+            feedback = "마지막 것을 지웠습니다.";
         }
 
         void Save()
@@ -579,9 +591,9 @@ namespace FireDrill.Platform.Mobile.Instructor
                 current = saved;
                 draft = saved.Clone();
                 newMap = false;
-                feedback = $"Saved version {saved.Version}. Zone graph written. To check it: Menu, close the app, then Floor registration > Edit saved > Check doors.";
+                feedback = $"버전 {saved.Version} 저장 완료 (구역 그래프도 저장). 확인하려면: 메뉴 → 앱 종료 → 층 등록 → 저장본 고치기 → 문 위치 검사.";
             }
-            else feedback = "Not saved; the previous map is kept. Fix:\n" + FloorMapStore.IssueSummary(issues, 4);
+            else feedback = "저장하지 않았습니다 (이전 지도는 그대로). 고칠 것:\n" + FloorMapStore.IssueSummary(issues, 4);
         }
 
         /// <summary>Back to the app menu. Unsaved edits stay in the draft (Continue draft); the saved map is untouched.</summary>
@@ -593,7 +605,7 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         void Ask(string title, string text, Action<string> done)
         {
-            if (!TouchScreenKeyboard.isSupported) { feedback = "No on-screen keyboard here."; return; }
+            if (!TouchScreenKeyboard.isSupported) { feedback = "화면 키보드를 쓸 수 없습니다."; return; }
             keyboard = TouchScreenKeyboard.Open(text ?? "", TouchScreenKeyboardType.Default, false, false, false, false, title);
             keyboardDone = done;
         }
@@ -602,15 +614,15 @@ namespace FireDrill.Platform.Mobile.Instructor
         {
             if (draft.Zones.Count == 0) return;
             var z = draft.Zones[draft.Zones.Count - 1];
-            Ask($"Name of {z.Id}", z.Name, t => { if (!string.IsNullOrWhiteSpace(t)) { z.Name = t.Trim(); Changed(); } });
+            Ask($"{z.Id} 이름", z.Name, t => { if (!string.IsNullOrWhiteSpace(t)) { z.Name = t.Trim(); Changed(); } });
         }
 
         void RenameBuilding()
         {
-            Ask("Building id (a-z, 0-9, _)", draft.BuildingId, t =>
+            Ask("건물 id (영문 소문자 a-z, 숫자, _)", draft.BuildingId, t =>
             {
                 t = (t ?? "").Trim().ToLowerInvariant();
-                if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^[a-z0-9_]+$")) { feedback = "Use a-z, 0-9 and _ only."; return; }
+                if (!System.Text.RegularExpressions.Regex.IsMatch(t, "^[a-z0-9_]+$")) { feedback = "영문 소문자 a-z, 숫자 0-9, _ 만 쓸 수 있습니다."; return; }
                 draft.BuildingId = t;
                 draft.FloorMapId = "fm_" + t;
                 Changed();
@@ -620,7 +632,7 @@ namespace FireDrill.Platform.Mobile.Instructor
         void NoteAnchor(bool a)
         {
             var anchor = a ? draft.Anchors.A : draft.Anchors.B;
-            Ask($"Where is {(a ? "A" : "B")}? (one line)", anchor.Note, t => { anchor.Note = (t ?? "").Trim(); Changed(); });
+            Ask($"{(a ? "A" : "B")}는 어디인가요? (한 줄)", anchor.Note, t => { anchor.Note = (t ?? "").Trim(); Changed(); });
         }
 
         IEnumerator Photo(bool a)
@@ -636,9 +648,9 @@ namespace FireDrill.Platform.Mobile.Instructor
                 File.WriteAllBytes(Path.Combine(store.PhotoDir, file), shot.EncodeToJPG(85));
                 (a ? draft.Anchors.A : draft.Anchors.B).Photo = file;
                 Changed();
-                feedback = $"Photo saved: {file}";
+                feedback = $"사진 저장: {file}";
             }
-            catch (Exception e) { feedback = "Photo failed: " + e.Message; }
+            catch (Exception e) { feedback = "사진 저장 실패: " + e.Message; }
             finally { Destroy(shot); }
         }
 
@@ -672,9 +684,9 @@ namespace FireDrill.Platform.Mobile.Instructor
             float cam = view.transform.position.y;
             float lowest = LowestUpPlaneY(out int count);
             string reference = stage == Stage.AnchorA
-                ? $"Camera {F(cam - AimedPlaneY())} m above the aimed plane"
-                : $"Camera {F(cam - worldA.y)} m above the A plane";
-            return $"{reference} | {F(cam - lowest)} m above the lowest plane | up planes {count}";
+                ? $"카메라 높이: 겨눈 면에서 {F(cam - AimedPlaneY())} m"
+                : $"카메라 높이: A 바닥에서 {F(cam - worldA.y)} m";
+            return $"{reference} | 가장 낮은 면에서 {F(cam - lowest)} m | 바닥면 {count}개";
         }
 
         /// <summary>Live height of the crosshair point for upper points, before it is captured.</summary>
@@ -682,42 +694,42 @@ namespace FireDrill.Platform.Mobile.Instructor
         {
             var s = CurrentSurface;
             if (!aligned || (s != Surface.DoorPlane && s != Surface.UprightPlane)) return null;
-            if (!Resolve(Crosshair, out var world, out _)) return "Height: aim inside the plane";
+            if (!Resolve(Crosshair, out var world, out _)) return "높이: 면 안쪽을 겨누세요";
             float y = ToBuilding(world).Y;
             if (tool == Tool.Edge && edgeStep == 2 && edge != null)
-                return $"Crosshair {y:F2} m above the A floor = door height {y - Math.Max(edge.JambLeft.Y, edge.JambRight.Y):F2} m";
-            return $"Crosshair {y:F2} m above the A floor";
+                return $"십자선: A 바닥에서 {y:F2} m = 문 높이 {y - Math.Max(edge.JambLeft.Y, edge.JambRight.Y):F2} m";
+            return $"십자선: A 바닥에서 {y:F2} m";
         }
 
         string Prompt()
         {
             switch (stage)
             {
-                case Stage.Start: return "Floor registration";
-                case Stage.AnchorA: return newMap ? "A: put + on a fixed floor corner (building structure, never furniture), tap" : "A: put + on the registered A corner, tap";
-                case Stage.AnchorB: return newMap ? $"B: + on another fixed floor corner, {settings.minBaseline:F0} m+ away (3 m recommended), away from doors" : "B: put + on the registered B corner, tap";
+                case Stage.Start: return "층 등록";
+                case Stage.AnchorA: return newMap ? "A: 고정된 바닥 모서리(가구 말고 건물 구조)에 + 를 맞추고 누르기" : "A: 등록한 A 모서리에 + 를 맞추고 누르기";
+                case Stage.AnchorB: return newMap ? $"B: 다른 고정 바닥 모서리에 + (A에서 {settings.minBaseline:F0} m 이상, 3 m 권장, 문에서 떨어진 곳)" : "B: 등록한 B 모서리에 + 를 맞추고 누르기";
             }
             // Every capture is at the + (crosshair); a tap anywhere outside the buttons takes it.
             switch (tool)
             {
-                case Tool.Zone: return $"Zone ({ZoneTypes[zoneType]}): + on each floor corner in order, tap; {zonePoints.Count} so far, then Finish";
+                case Tool.Zone: return $"구역 ({FloorMapLabels.Of(ZoneTypes[zoneType])}): 바닥 모서리마다 차례로 + 맞추고 누르기 · 지금 {zonePoints.Count}개 · 다 찍으면 '구역 완성'";
                 case Tool.Edge:
                     return edgeStep switch
                     {
-                        0 => $"Doorway ({EdgeTypes[edgeType]}): + on the floor at one jamb, tap",
-                        1 => "+ on the floor at the other jamb, tap",
-                        2 => "+ on the top of the frame (lintel), tap. Watch the door height below",
-                        3 => doorClosed ? "+ on the handle centre (door closed), tap" : "CLOSE THE DOOR, then press \"Door is closed\"",
-                        _ => $"{edge.Id}: check From/To, or tap the next doorway's first jamb",
+                        0 => $"출입구 ({FloorMapLabels.Of(EdgeTypes[edgeType])}): 한쪽 문틀 바닥에 + 맞추고 누르기",
+                        1 => "다른 쪽 문틀 바닥에 + 맞추고 누르기",
+                        2 => "문틀 윗부분에 + 맞추고 누르기 (아래 문 높이를 보세요)",
+                        3 => doorClosed ? "손잡이 가운데에 + 맞추고 누르기 (문 닫은 채)" : "문을 닫으세요. 닫은 뒤 '문 닫았음'을 누르기",
+                        _ => $"{edge.Id}: 앞·뒤 구역을 확인하거나, 다음 출입구의 첫 문틀을 누르기",
                     };
-                case Tool.Object: return objectStep == 0 ? $"Object ({Kinds[kind]}): + on the floor right below it, tap" : "+ on the object itself (height shown), tap; or Floor level";
-                case Tool.Npc: return $"NPC {NextNpcId}: + on the floor where it starts, tap";
-                case Tool.Fire: return $"Fire: + on the floor where it starts, tap (now {(string.IsNullOrEmpty(draft.Fire.OriginZone) ? "none" : draft.Fire.OriginZone)})";
-                case Tool.Start: return $"Start: + on the floor where the trainee starts, tap (now {StartZone?.Id ?? "none"})";
+                case Tool.Object: return objectStep == 0 ? $"물건 ({FloorMapLabels.Of(Kinds[kind])}): 물건 바로 아래 바닥에 + 맞추고 누르기" : "물건 자체에 + 맞추고 누르기 (높이 표시됨), 또는 '바닥 높이로'";
+                case Tool.Npc: return $"NPC {NextNpcId}: 처음 서 있을 바닥에 + 맞추고 누르기";
+                case Tool.Fire: return $"불: 불이 시작될 바닥에 + 맞추고 누르기 (지금 {(string.IsNullOrEmpty(draft.Fire.OriginZone) ? "없음" : draft.Fire.OriginZone)})";
+                case Tool.Start: return $"출발점: 훈련생이 출발할 바닥에 + 맞추고 누르기 (지금 {StartZone?.Id ?? "없음"})";
                 case Tool.Check:
-                    return CheckTarget == null ? "Check: pick a door that was not used for alignment"
-                        : $"Check {CheckTarget.Id}: + on the REAL {CheckPoints[checkStep]}, tap";
-                default: return $"Map {draft.FloorMapId}: {draft.Zones.Count} zones, {draft.Edges.Count} doorways, {draft.Objects.Count} objects, {draft.Npcs.Count} NPCs; {MissingForTraining()}";
+                    return CheckTarget == null ? "문 위치 검사: 정렬에 쓰지 않은 문을 고르세요"
+                        : $"검사 {CheckTarget.Id}: 실제 {FloorMapLabels.Of(CheckPoints[checkStep])}에 + 맞추고 누르기";
+                default: return $"지도 {draft.FloorMapId}: 구역 {draft.Zones.Count}개, 출입구 {draft.Edges.Count}개, 물건 {draft.Objects.Count}개, NPC {draft.Npcs.Count}명 · {MissingForTraining()}";
             }
         }
 
@@ -744,7 +756,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             // The header grows with multi-line feedback (Save issues) but stops left of the button column; multi-line
             // feedback replaces the prompt so the issues to fix stay visible.
             bool longFeedback = feedback.Contains("\n");
-            var header = longFeedback ? $"{ARSession.state}\n{feedback}" : $"{ARSession.state} | {Prompt()}\n{feedback}";
+            var header = longFeedback ? $"{SessionLabel}\n{feedback}" : $"{SessionLabel} | {Prompt()}\n{feedback}";
             float headerH = Mathf.Clamp(GUI.skin.box.CalcHeight(new GUIContent(header), w - 178), 58, 144);
             GUI.Box(new Rect(0, 0, w - 178, headerH), header);
             float y = headerH + 2;
@@ -760,17 +772,17 @@ namespace FireDrill.Platform.Mobile.Instructor
             switch (stage)
             {
                 case Stage.Start:
-                    Button(right.Next(), "New map", BeginNew);
-                    if (current != null) Button(right.Next(), $"Edit saved v{current.Version}", () => BeginEdit(current, $"Saved v{current.Version}"));
-                    if (savedDraft != null) Button(right.Next(), "Continue draft", () => BeginEdit(savedDraft, "Draft"));
-                    if (onMenu != null) Button(right.Next(), "Menu", onMenu);
+                    Button(right.Next(), "새 지도", BeginNew);
+                    if (current != null) Button(right.Next(), $"저장본 v{current.Version} 고치기", () => BeginEdit(current, $"저장본 v{current.Version}"));
+                    if (savedDraft != null) Button(right.Next(), "임시 저장 이어 하기", () => BeginEdit(savedDraft, "임시 저장본"));
+                    if (onMenu != null) Button(right.Next(), "메뉴", onMenu);
                     break;
                 case Stage.AnchorA:
                 case Stage.AnchorB:
-                    if (Tracking) Button(right.Next(), "Capture at crosshair", () => Capture(new Vector2(Screen.width, Screen.height) / 2));
-                    Button(right.Next(), "Restart A", () => { stage = Stage.AnchorA; feedback = ""; });
+                    if (Tracking) Button(right.Next(), "십자선 위치 찍기", () => Capture(new Vector2(Screen.width, Screen.height) / 2));
+                    Button(right.Next(), "A부터 다시", () => { stage = Stage.AnchorA; feedback = ""; });
                     if (!newMap) ShowAnchorNotes(left);
-                    Button(right.Next(), "Back to start", () =>
+                    Button(right.Next(), "처음 화면으로", () =>
                     {
                         stage = Stage.Start;
                         draft = null;
@@ -789,81 +801,81 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         void ShowAnchorNotes(Column left)
         {
-            GUI.Label(new Rect(4, 150, 300, 60), $"A: {draft.Anchors.A.Note}\nB: {draft.Anchors.B.Note}\nPhotos: {store.PhotoDir}");
+            GUI.Label(new Rect(4, 150, 300, 60), $"A: {draft.Anchors.A.Note}\nB: {draft.Anchors.B.Note}\n사진: {store.PhotoDir}");
         }
 
         void EditButtons(Column right, Column left)
         {
             if (tool == Tool.None)
             {
-                Button(right.Next(), "Zones", () => SetTool(Tool.Zone));
-                Button(right.Next(), "Doorways", () => SetTool(Tool.Edge));
-                Button(right.Next(), "Objects", () => SetTool(Tool.Object));
-                Button(right.Next(), "NPC starts", () => SetTool(Tool.Npc));
-                Button(right.Next(), "Fire zone", () => SetTool(Tool.Fire));
-                Button(right.Next(), "Start point", () => SetTool(Tool.Start));
-                Button(right.Next(), "Save (check + replace)", Save);
-                Button(left.Next(), "Check doors", () => SetTool(Tool.Check));
-                Button(left.Next(), "Photo A", () => StartCoroutine(Photo(true)));
-                Button(left.Next(), "Photo B", () => StartCoroutine(Photo(false)));
-                Button(left.Next(), "Note A", () => NoteAnchor(true));
-                Button(left.Next(), "Note B", () => NoteAnchor(false));
-                Button(left.Next(), $"Id {draft.BuildingId}", RenameBuilding);
-                if (onMenu != null) Button(right.Next(), "Menu (draft kept)", ToMenu);
+                Button(right.Next(), "구역", () => SetTool(Tool.Zone));
+                Button(right.Next(), "출입구", () => SetTool(Tool.Edge));
+                Button(right.Next(), "물건", () => SetTool(Tool.Object));
+                Button(right.Next(), "NPC 위치", () => SetTool(Tool.Npc));
+                Button(right.Next(), "불 나는 곳", () => SetTool(Tool.Fire));
+                Button(right.Next(), "출발점", () => SetTool(Tool.Start));
+                Button(right.Next(), "저장 (검사 후 교체)", Save);
+                Button(left.Next(), "문 위치 검사", () => SetTool(Tool.Check));
+                Button(left.Next(), "A 사진", () => StartCoroutine(Photo(true)));
+                Button(left.Next(), "B 사진", () => StartCoroutine(Photo(false)));
+                Button(left.Next(), "A 메모", () => NoteAnchor(true));
+                Button(left.Next(), "B 메모", () => NoteAnchor(false));
+                Button(left.Next(), $"건물 id {draft.BuildingId}", RenameBuilding);
+                if (onMenu != null) Button(right.Next(), "메뉴 (임시 저장 유지)", ToMenu);
                 return;
             }
-            Button(right.Next(), "Capture at crosshair", () => Capture(new Vector2(Screen.width, Screen.height) / 2));
+            Button(right.Next(), "십자선 위치 찍기", () => Capture(new Vector2(Screen.width, Screen.height) / 2));
             switch (tool)
             {
                 case Tool.Zone:
-                    Button(right.Next(), "Finish zone", FinishZone);
-                    Button(left.Next(), $"Type {ZoneTypes[zoneType]}", () => zoneType = (zoneType + 1) % ZoneTypes.Length);
-                    Button(left.Next(), $"Ceiling +  ({ceiling:F2})", () => ceiling += settings.ceilingStep);
-                    Button(left.Next(), "Ceiling -", () => ceiling = Mathf.Max(settings.ceilingStep, ceiling - settings.ceilingStep));
-                    Button(left.Next(), "Rename last", RenameZone);
+                    Button(right.Next(), "구역 완성", FinishZone);
+                    Button(left.Next(), $"종류: {FloorMapLabels.Of(ZoneTypes[zoneType])}", () => zoneType = (zoneType + 1) % ZoneTypes.Length);
+                    Button(left.Next(), $"천장 + ({ceiling:F2} m)", () => ceiling += settings.ceilingStep);
+                    Button(left.Next(), "천장 −", () => ceiling = Mathf.Max(settings.ceilingStep, ceiling - settings.ceilingStep));
+                    Button(left.Next(), "마지막 이름 바꾸기", RenameZone);
                     break;
                 case Tool.Edge:
-                    if (edgeStep == 0 || edgeStep == 4) Button(left.Next(), $"Type {EdgeTypes[edgeType]}", () => edgeType = (edgeType + 1) % EdgeTypes.Length);
-                    if (edgeStep == 0 || edgeStep == 4) Button(left.Next(), doorOpen ? "Starts open" : "Starts closed", () => doorOpen = !doorOpen);
+                    if (edgeStep == 0 || edgeStep == 4) Button(left.Next(), $"종류: {FloorMapLabels.Of(EdgeTypes[edgeType])}", () => edgeType = (edgeType + 1) % EdgeTypes.Length);
+                    if (edgeStep == 0 || edgeStep == 4) Button(left.Next(), doorOpen ? "처음에 열림" : "처음에 닫힘", () => doorOpen = !doorOpen);
                     if (edgeStep == 3)
-                        Button(right.Next(), doorClosed ? "Door is closed: OK" : "Door is closed", () =>
+                        Button(right.Next(), doorClosed ? "문 닫았음: 확인됨" : "문 닫았음", () =>
                         {
                             doorClosed = true;
                             feedback = "";
                         });
                     if (edgeStep == 4)
                     {
-                        Button(right.Next(), $"From {(edge.From == "" ? "?" : edge.From)}", () => CycleEdgeZone(true));
-                        Button(right.Next(), $"To {(edge.To == "" ? "?" : edge.To)}", () => CycleEdgeZone(false));
+                        Button(right.Next(), $"앞 구역: {(edge.From == "" ? "?" : edge.From)}", () => CycleEdgeZone(true));
+                        Button(right.Next(), $"뒤 구역: {(edge.To == "" ? "?" : edge.To)}", () => CycleEdgeZone(false));
                         if (edge.Type == EdgeType.Door)
-                            Button(right.Next(), $"Handle side {edge.SideFromHandle ?? "both"}", CycleHandleSide);
-                        Button(left.Next(), "Next doorway", () => { edge = null; edgeStep = 0; feedback = ""; });
+                            Button(right.Next(), $"손잡이 쪽: {edge.SideFromHandle ?? "양쪽"}", CycleHandleSide);
+                        Button(left.Next(), "다음 출입구", () => { edge = null; edgeStep = 0; feedback = ""; });
                     }
                     break;
                 case Tool.Object:
-                    Button(left.Next(), $"Kind {Kinds[kind]}", () => kind = (kind + 1) % Kinds.Length);
-                    Button(left.Next(), movable ? "Movable" : "Fixed", () => movable = !movable);
-                    if (objectStep == 1) Button(right.Next(), "Floor level", () => AddObject(objectFloor));
+                    Button(left.Next(), $"종류: {FloorMapLabels.Of(Kinds[kind])}", () => kind = (kind + 1) % Kinds.Length);
+                    Button(left.Next(), movable ? "옮길 수 있음" : "고정", () => movable = !movable);
+                    if (objectStep == 1) Button(right.Next(), "바닥 높이로", () => AddObject(objectFloor));
                     break;
                 case Tool.Npc:
-                    if (NpcIds.Count > 1) Button(left.Next(), "Next NPC id", () => npcIndex++);
+                    if (NpcIds.Count > 1) Button(left.Next(), "다음 NPC", () => npcIndex++);
                     break;
                 case Tool.Check:
                     var doors = Doors;
                     if (doors.Count > 0)
-                        Button(left.Next(), CheckTarget == null ? "Pick door" : $"Door {CheckTarget.Id}", () =>
+                        Button(left.Next(), CheckTarget == null ? "문 고르기" : $"문 {CheckTarget.Id}", () =>
                         {
                             checkEdge = (checkEdge + 1) % doors.Count;
                             checkStep = 0;
                             checkErrors.Clear();
                             float d = Mathf.Min(FloorMapGeometry.DistanceToAnchors(doors[checkEdge].JambLeft, draft.Anchors.BaselineM),
                                                 FloorMapGeometry.DistanceToAnchors(doors[checkEdge].JambRight, draft.Anchors.BaselineM));
-                            feedback = d < settings.minAnchorToDoor ? $"{doors[checkEdge].Id} is {d:F2} m from A/B: not an independent check." : "";
+                            feedback = d < settings.minAnchorToDoor ? $"{doors[checkEdge].Id}는 A·B에서 {d:F2} m: 독립 확인이 되지 않습니다." : "";
                         });
                     break;
             }
-            Button(right.Next(), "Undo last", Undo);
-            Button(right.Next(), "Done", () => SetTool(Tool.None));
+            Button(right.Next(), "마지막 취소", Undo);
+            Button(right.Next(), "완료", () => SetTool(Tool.None));
         }
 
         void DrawMap(float scale)

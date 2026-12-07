@@ -39,11 +39,11 @@ namespace FireDrill.Platform.Mobile.Instructor
         /// <summary>Returns an error message for a missing or inconsistent value, or null.</summary>
         public string Problem()
         {
-            if (minBaseline <= 0 || distanceTolerance <= 0 || minimumDoorHeight <= 0 || minAnchorToDoor <= 0) return "mobile_probe.json: a distance is missing";
-            if (handleMaxHeight <= handleMinHeight) return "mobile_probe.json: handle height range is missing";
+            if (minBaseline <= 0 || distanceTolerance <= 0 || minimumDoorHeight <= 0 || minAnchorToDoor <= 0) return "mobile_probe.json: 거리 값이 빠졌습니다";
+            if (handleMaxHeight <= handleMinHeight) return "mobile_probe.json: 손잡이 높이 범위가 빠졌습니다";
             if (string.IsNullOrEmpty(defaultBuildingId) || defaultCeilingH <= 0 || ceilingStep <= 0 || zoneProbeOffset <= 0 || checkTolerance <= 0)
-                return "mobile_instructor.json: a value is missing";
-            if (handHeightMax <= handHeightMin) return "mobile_instructor.json: hand height range is missing";
+                return "mobile_instructor.json: 값이 빠졌습니다";
+            if (handHeightMax <= handHeightMin) return "mobile_instructor.json: 손 높이 범위가 빠졌습니다";
             return null;
         }
     }

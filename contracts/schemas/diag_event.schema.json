@@ -93,7 +93,13 @@
     },
     {
       "if": { "properties": { "type": { "const": "sample" } } },
-      "then": { "properties": { "data": { "$ref": "#/$defs/pose" } } }
+      "then": { "properties": { "data": { "allOf": [
+        { "$ref": "#/$defs/pose" },
+        { "properties": {
+            "fps": { "$ref": "#/$defs/nonneg", "description": "Frames per second since the previous sample (absent on the first). SPEC_MOBILE 11: mean 30 or more." },
+            "max_frame_ms": { "$ref": "#/$defs/nonneg", "description": "Slowest frame since the previous sample." }
+          } }
+      ] } } }
     },
     {
       "if": { "properties": { "type": { "const": "jump" } } },

@@ -76,7 +76,7 @@ namespace FireDrill.Tests
             Assert.AreEqual(("민지", NpcAction.Freeze, "z_room_1", new Vec3(6.5f, 0, 4)), (minji.Name, minji.InitialAction, minji.HomeZone, minji.Spawn));
             var junho = s.Npcs.Single(n => n.Id == "npc_junho");
             Assert.AreEqual(("준호", NpcAction.GoElevator, "z_elevator_lobby_1"), (junho.Name, junho.InitialAction, junho.HomeZone));
-            CollectionAssert.AreEqual(new[] { "objects the demo building has and this floor does not: alarm, towel, faucet, bag, phone" }, plan.Notes);
+            CollectionAssert.AreEqual(new[] { "데모 건물에는 있고 이 층에는 없는 물건: 화재경보기, 수건, 수도꼭지, 가방, 휴대폰" }, plan.Notes);
 
             var graph = FloorMapConverter.ToZoneGraph(Sample(), s);
             Assert.AreEqual("z_room_1", graph.ZoneAt(s.PlayerSpawn.Pos));
@@ -94,10 +94,10 @@ namespace FireDrill.Tests
             var plan = Build(map);
             Assert.IsFalse(plan.Ready);
             var text = Issues(plan);
-            StringAssert.Contains("$.zones: no start point", text);
-            StringAssert.Contains("$.objects: no document", text);
-            StringAssert.Contains("$.fire.origin_zone: no fire zone", text);
-            StringAssert.Contains("$.npcs: no position for npc_minji", text);
+            StringAssert.Contains("$.zones: 출발점이 없습니다", text);
+            StringAssert.Contains("$.objects: 심부름 서류가 없습니다", text);
+            StringAssert.Contains("$.fire.origin_zone: 불 나는 곳이 없습니다", text);
+            StringAssert.Contains("$.npcs: npc_minji(민지) 위치가 없습니다", text);
             Assert.AreEqual(1, plan.Issues.Count(i => i.Path == "$.fire.origin_zone"), "no second, cryptic \"unknown zone\" line\n" + text);
             Assert.AreEqual("$.zones", plan.Issues[0].Path, "registration steps first");
         }
@@ -109,7 +109,7 @@ namespace FireDrill.Tests
             map.Objects.RemoveAll(o => o.Kind == ObjectKind.ElevatorButton);
             var plan = Build(map);
             Assert.IsFalse(plan.Ready);
-            StringAssert.Contains("npc_junho (준호) heads for the elevator: register an elevator_button object", Issues(plan));
+            StringAssert.Contains("npc_junho(준호)는 엘리베이터로 갑니다: 물건 버튼에서 엘리베이터 버튼을 등록하세요", Issues(plan));
 
             var template = CoreTestData.Scenario();
             template.Npcs.Single(n => n.Id == "npc_junho").InitialAction = NpcAction.Evacuate;
@@ -128,7 +128,7 @@ namespace FireDrill.Tests
             var plan = Build(map);
             Assert.IsTrue(plan.Ready, Issues(plan));
             CollectionAssert.IsEmpty(plan.Scenario.DoorEvents);
-            Assert.IsTrue(plan.Notes.Any(n => n.Contains("e_303_door") && n.Contains("the fire zone has no door")), string.Join("\n", plan.Notes));
+            Assert.IsTrue(plan.Notes.Any(n => n.Contains("e_303_door") && n.Contains("불 나는 곳에 문이 없음")), string.Join("\n", plan.Notes));
 
             // A template event on a door that is not the fire room's has no counterpart on another floor.
             var template = CoreTestData.Scenario();
@@ -136,7 +136,7 @@ namespace FireDrill.Tests
             plan = Build(Sample(), template);
             Assert.IsTrue(plan.Ready, Issues(plan));
             CollectionAssert.AreEqual(new[] { "e_door_3" }, plan.Scenario.DoorEvents.Select(e => e.Edge));
-            Assert.IsTrue(plan.Notes.Any(n => n.StartsWith("door event close at 50 s on e_302_door")), string.Join("\n", plan.Notes));
+            Assert.IsTrue(plan.Notes.Any(n => n.StartsWith("문 이벤트 close(50초, e_302_door)")), string.Join("\n", plan.Notes));
         }
 
         // ── the map source Bootstrap trains on ─────────────────────────────────
@@ -192,19 +192,19 @@ namespace FireDrill.Tests
             var mobile = MobileRuntimeConfig.Load(config.Directory);
             Assert.IsNull(RegisteredFloorMapSource.Open(Path.Combine(CoreTestData.RepoDir, "out", "editmode", "none.json"),
                                                         config, mobile, out var problems, out _));
-            CollectionAssert.AreEqual(new[] { "no floor map saved yet" }, problems);
+            CollectionAssert.AreEqual(new[] { "저장된 층 지도가 없습니다" }, problems);
 
             var map = Sample();
             map.Objects.RemoveAll(o => o.Kind == ObjectKind.Document);
             Assert.IsNull(RegisteredFloorMapSource.Open(WriteSample(map), config, mobile, out problems, out _));
-            StringAssert.Contains("no document", string.Join("\n", problems));
+            StringAssert.Contains("심부름 서류가 없습니다", string.Join("\n", problems));
 
             map = Sample();
             var start = map.Zones.Single(z => z.Id == "z_room_1");
             start.Name = FloorMapScenario.DefaultZoneName(start.Type, start.Id);
-            Assert.AreEqual("Room 1", start.Name);
+            Assert.AreEqual("방 1", start.Name);
             Assert.IsNotNull(RegisteredFloorMapSource.Open(WriteSample(map), config, mobile, out problems, out var notes));
-            Assert.IsTrue(notes.Any(n => n.StartsWith("z_room_1 keeps the default name \"Room 1\"")), string.Join("\n", notes));
+            Assert.IsTrue(notes.Any(n => n.StartsWith("z_room_1 이름이 기본값 \"방 1\"")), string.Join("\n", notes));
         }
 
         [Test]

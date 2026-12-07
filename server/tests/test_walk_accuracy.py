@@ -55,6 +55,8 @@ def test_walk_summary_and_marks():
     assert s["walked_m"] == 24.7
     assert s["sample_gap_s"] == 0.5
     assert (s["alignments"], s["confirms"], s["jumps"], s["tracking_losses"]) == (1, 1, 1, 1)
+    assert (s["fps_mean"], s["fps_min"], s["max_frame_ms"]) == (30.4, 28.9, 72.3), "the first sample has no fps"
+    assert "화면 평균 30.4 fps" in was.report(s, [], None) and "통과" in was.report(s, [], None)
     found = was.marks(lines)
     assert [m["mark"] for m in found] == [1, 2, 3]
     assert [m["since_confirm_m"] for m in found] == [0.0, 11.6, 23.3]

@@ -31,9 +31,9 @@ namespace FireDrill.Core
         public string ErrandZone { get; private set; }
         public bool Ready => Issues.Count == 0;
 
-        /// <summary>Name the instructor editor gives a new zone ("Room 3" for z_room_3), until the instructor renames it.</summary>
+        /// <summary>Name the instructor editor gives a new zone ("방 3" for z_room_3), until the instructor renames it.</summary>
         public static string DefaultZoneName(ZoneType type, string zoneId) =>
-            $"{type} {zoneId.Substring(zoneId.LastIndexOf('_') + 1)}";
+            $"{FloorMapLabels.Of(type)} {zoneId.Substring(zoneId.LastIndexOf('_') + 1)}";
 
         public static FloorMapScenario Build(FloorMap map, Scenario template, ZoneGraph templateGraph)
         {
@@ -42,13 +42,13 @@ namespace FireDrill.Core
 
             // Registration steps still to do come first (what the menu shows); a saved map passes the map checks.
             var start = map.Zones.FirstOrDefault(z => z.Spawn != null);
-            if (start == null) Fail("$.zones", "no start point (Start tool)");
+            if (start == null) Fail("$.zones", "출발점이 없습니다 (출발점 버튼)");
             r.StartZone = start?.Id;
             var document = map.Objects.FirstOrDefault(o => o.Kind == ObjectKind.Document);
-            if (template.Tutorial != null && document == null) Fail("$.objects", "no document for the errand (Objects tool, kind document)");
+            if (template.Tutorial != null && document == null) Fail("$.objects", "심부름 서류가 없습니다 (물건 버튼, 종류 서류)");
             r.ErrandZone = document?.Zone;
             string fireZone = string.IsNullOrEmpty(map.Fire.OriginZone) ? null : map.Fire.OriginZone;
-            if (fireZone == null) Fail("$.fire.origin_zone", "no fire zone (Fire tool)");
+            if (fireZone == null) Fail("$.fire.origin_zone", "불 나는 곳이 없습니다 (불 나는 곳 버튼)");
             var mapIssues = FloorMapConverter.Check(map);
             if (fireZone == null) mapIssues.RemoveAll(i => i.Path == "$.fire.origin_zone"); // said above in plain words
 
@@ -88,9 +88,9 @@ namespace FireDrill.Core
             foreach (var t in template.Npcs ?? new List<Scenario.NpcSetup>())
             {
                 var reg = map.Npcs.FirstOrDefault(n => n.Id == t.Id);
-                if (reg == null) { Fail("$.npcs", $"no position for {t.Id} ({t.Name}) (NPC tool)"); continue; }
+                if (reg == null) { Fail("$.npcs", $"{t.Id}({t.Name}) 위치가 없습니다 (NPC 위치 버튼)"); continue; }
                 if (t.InitialAction == NpcAction.GoElevator && !hasElevator)
-                    Fail("$.objects", $"{t.Id} ({t.Name}) heads for the elevator: register an elevator_button object");
+                    Fail("$.objects", $"{t.Id}({t.Name})는 엘리베이터로 갑니다: 물건 버튼에서 엘리베이터 버튼을 등록하세요");
                 s.Npcs.Add(new Scenario.NpcSetup
                 {
                     Id = t.Id, Name = t.Name, Persona = t.Persona, InitialAction = t.InitialAction,
@@ -104,8 +104,8 @@ namespace FireDrill.Core
                 var missing = templateGraph.Zones.SelectMany(z => z.Objects ?? new List<BuildingObject>())
                     .Select(o => o.Kind).Distinct().Where(k => !have.Contains(k)).ToList();
                 if (missing.Count > 0)
-                    r.Notes.Add("objects the demo building has and this floor does not: " +
-                                string.Join(", ", missing.Select(k => FireDrillJson.EnumName(k))));
+                    r.Notes.Add("데모 건물에는 있고 이 층에는 없는 물건: " +
+                                string.Join(", ", missing.Select(k => FloorMapLabels.Of(k))));
             }
 
             r.Issues.AddRange(mapIssues);
@@ -126,8 +126,8 @@ namespace FireDrill.Core
                 bool onFireRoom = edge != null && edge.Type == EdgeType.Door && (edge.From == templateFire || edge.To == templateFire);
                 if (!onFireRoom || fireDoors.Count == 0)
                 {
-                    notes.Add($"door event {FireDrillJson.EnumName(ev.Action)} at {ev.AtS} s on {ev.Edge} is not used here" +
-                              (onFireRoom ? " (the fire zone has no door)" : ""));
+                    notes.Add($"문 이벤트 {FireDrillJson.EnumName(ev.Action)}({ev.AtS}초, {ev.Edge})는 이 층에서 쓰지 않습니다" +
+                              (onFireRoom ? " (불 나는 곳에 문이 없음)" : ""));
                     continue;
                 }
                 foreach (var d in fireDoors)

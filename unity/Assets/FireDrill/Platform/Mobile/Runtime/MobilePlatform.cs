@@ -333,7 +333,7 @@ namespace FireDrill.Platform.Mobile
             if (Wearing) WearStep = WearStep.Off; // the trainee stops; the instructor takes the phone out and realigns
             if (_outlines != null) _outlines.SetActive(false);
             ResetTouch();
-            _feedback = why;
+            _feedback = $"위치 추적을 잃었습니다 ({why}). A부터 다시 짚으세요.";
         }
 
         // ---- two-point alignment by touch (handheld, before training) ----------------------------
@@ -348,7 +348,7 @@ namespace FireDrill.Platform.Mobile
             var pixel = new Vector2(Screen.width / 2f, Screen.height / 2f);
             if (_step == 0)
             {
-                if (!RaycastFloor(pixel, out _worldA)) { _feedback = "No floor plane under A. Pan slowly and retry."; return; }
+                if (!RaycastFloor(pixel, out _worldA)) { _feedback = "A 아래에서 바닥면을 찾지 못했습니다. 폰을 천천히 움직이며 다시 누르세요."; return; }
                 _step = 1;
                 _feedback = "";
                 return;
@@ -357,7 +357,7 @@ namespace FireDrill.Platform.Mobile
             var ground = new Plane(Vector3.up, _worldA);
             if (!ground.Raycast(ray, out float range) || range > _camera.farClipPlane)
             {
-                _feedback = "Tap a visible floor point for B.";
+                _feedback = "B는 화면에 보이는 바닥에 + 를 맞추고 누르세요.";
                 return;
             }
             TryAlign(_worldA, ray.GetPoint(range));
@@ -375,8 +375,8 @@ namespace FireDrill.Platform.Mobile
             if (!check.Ok || !_space.Tracking)
             {
                 _feedback = !check.Ok
-                    ? $"A/B rejected ({check.Status}, A-B {check.BaselineM:F2} m vs {Vec2.Distance(a, b):F2} m). Tap A again."
-                    : "Not tracking.";
+                    ? $"A·B가 맞지 않습니다 ({FloorMapLabels.Of(check.Status)}: 잰 A-B {check.BaselineM:F2} m, 등록 {Vec2.Distance(a, b):F2} m). A부터 다시 누르세요."
+                    : "위치 추적 중이 아닙니다.";
                 Debug.Log("[FireDrill] mobile " + _feedback);
                 DiagAlign(false, check.Ok ? "not_tracking" : FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, Vec2.Distance(a, b));
                 return false;
@@ -415,7 +415,7 @@ namespace FireDrill.Platform.Mobile
             _awaitConfirm = false;
             _outlines.SetActive(false);
             _step = 0;
-            _feedback = "Door outline did not match. Tap A and B again.";
+            _feedback = "문틀 윤곽이 맞지 않았습니다. A와 B를 다시 짚으세요.";
             DiagReject("door outline did not match (handheld)");
             Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the door check");
         }
@@ -521,15 +521,15 @@ namespace FireDrill.Platform.Mobile
             if (_placed) DrawWearPanel(w);
             else if (_awaitConfirm)
             {
-                GUI.Box(new Rect(10, 10, w - 20, 54), "Check: does a green door outline (not at A or B) sit on the real door?");
-                if (GUI.Button(new Rect(10, 70, 200, 60), "Matches: start")) ConfirmDoorCheck();
-                if (GUI.Button(new Rect(220, 70, 200, 60), "No: tap A/B again")) RejectDoorCheck();
+                GUI.Box(new Rect(10, 10, w - 20, 54), "확인: 초록 문틀 윤곽(A·B 근처가 아닌 문)이 실제 문에 겹치나요?");
+                if (GUI.Button(new Rect(10, 70, 200, 60), "맞음: 시작")) ConfirmDoorCheck();
+                if (GUI.Button(new Rect(220, 70, 200, 60), "아님: A·B 다시")) RejectDoorCheck();
             }
             else if (!_space.Ready)
             {
-                string prompt = !SessionTracking ? "Tracking... move the phone slowly"
-                              : _step == 0 ? "Align: put + on floor corner A, then tap anywhere"
-                              : "Align: put + on floor corner B, then tap anywhere" + BaselineHint();
+                string prompt = !SessionTracking ? "위치를 잡는 중… 폰을 천천히 움직이세요"
+                              : _step == 0 ? "정렬: 바닥 모서리 A에 + 를 맞추고 화면을 누르세요"
+                              : "정렬: 바닥 모서리 B에 + 를 맞추고 화면을 누르세요" + BaselineHint();
                 GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
             }
             if (_space.Ready && _wearable) DrawWearAgainButton();
@@ -562,11 +562,11 @@ namespace FireDrill.Platform.Mobile
             float need = Vec2.Distance(a, b);
             var ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
             var ground = new Plane(Vector3.up, _worldA);
-            if (!ground.Raycast(ray, out float range)) return $"  (need A-B {need:F2} m)";
+            if (!ground.Raycast(ray, out float range)) return $"  (A-B {need:F2} m 필요)";
             var p = ray.GetPoint(range);
             float now = new Vector2(p.x - _worldA.x, p.z - _worldA.z).magnitude;
             bool ok = Mathf.Abs(now - need) <= _cfg.Alignment.HeightToleranceM;
-            return $"  | screen centre is {now:F2} m from A, need {need:F2} ± {_cfg.Alignment.HeightToleranceM:F2} m{(ok ? "  OK" : "")}";
+            return $"\n화면 가운데는 A에서 {now:F2} m · 필요 {need:F2} ± {_cfg.Alignment.HeightToleranceM:F2} m{(ok ? "  → 맞음" : "")}";
         }
 
         private void DrawHandheldButtons()
@@ -575,14 +575,14 @@ namespace FireDrill.Platform.Mobile
             if (!_walkCheck) // no training in the walk check: the bottom row is its Record button
             {
                 GUI.enabled = live;
-                if (GUI.Button(TowelRect, "Towel")) Raise(new Intent(IntentKind.TowelToggle));
-                if (GUI.Button(DropRect, "Drop")) Raise(new Intent(IntentKind.Drop));
-                if (GUI.Button(Bag1Rect, "Bag 1")) Raise(new Intent(IntentKind.SwapBag1));
-                if (GUI.Button(Bag2Rect, "Bag 2")) Raise(new Intent(IntentKind.SwapBag2));
+                if (GUI.Button(TowelRect, "수건")) Raise(new Intent(IntentKind.TowelToggle));
+                if (GUI.Button(DropRect, "내려놓기")) Raise(new Intent(IntentKind.Drop));
+                if (GUI.Button(Bag1Rect, "가방 1")) Raise(new Intent(IntentKind.SwapBag1));
+                if (GUI.Button(Bag2Rect, "가방 2")) Raise(new Intent(IntentKind.SwapBag2));
                 GUI.enabled = true;
             }
             float progress = Mathf.Clamp01(_abortHeld / _input.AbortHoldS);
-            GUI.Box(AbortRect, _abortFired ? "Stopped" : progress > 0f ? $"Stopping... {progress:P0}" : $"Hold to stop ({_input.AbortHoldS:0}s)");
+            GUI.Box(AbortRect, _abortFired ? "멈췄습니다" : progress > 0f ? $"멈추는 중… {progress:P0}" : $"길게 눌러 멈추기 ({_input.AbortHoldS:0}초)");
         }
 
         /// <summary>Abort works in every state: hold the stop button for abort_hold_s (same as the volume key).
