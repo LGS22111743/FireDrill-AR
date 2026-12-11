@@ -1,6 +1,6 @@
 # L4 폰 앱 — 계층 명세서 (초안)
 
-**사람 승인 전 초안이다.** 경계는 [INTERFACES.md](INTERFACES.md)를 따른다. 다르게 해야 할 점은 11절에 모았다. 결정 D1~D8은 [README.md](README.md), 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md)에 있다. 이 문서가 승인되면 [../mobile/SPEC_MOBILE.md](../mobile/SPEC_MOBILE.md)의 3장(사용 흐름), 5장(착용 화면과 안전), 6장(입력), 9.2(손잡이 손 판정)를 대신한다.
+**사람 승인 전 초안이다.** 경계는 [INTERFACES.md](INTERFACES.md) 확정안 v1(커밋 02c9e6e)을 따른다. 둘이 다르면 INTERFACES가 맞다. 결정 D1~D8은 [README.md](README.md), 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md)에 있다. 이 문서가 승인되면 [../mobile/SPEC_MOBILE.md](../mobile/SPEC_MOBILE.md)의 3장(사용 흐름), 5장(착용 화면과 안전), 6장(입력), 9.2(손잡이 손 판정)를 대신한다.
 
 수치는 설정 키로만 적는다. 키 이름 앞의 파일은 `unity/Assets/FireDrill/Config/`의 파일이다(`mobile_runtime.` = `mobile_runtime.json`).
 
@@ -39,13 +39,13 @@
 | 경계 | 방향 | L4가 하는 일 | 형식 |
 | --- | --- | --- | --- |
 | I4 맵 목록·내려받기 | L2 → L4 | 목록을 보이고, 고른 버전의 묶음과 안내 사진을 받아 캐시한다 | `GET /maps`, `GET /maps/{fm}/versions/{v}`, `.../files/{name}` |
-| I6 기물 작동 | L2 → L4 | `object_used`를 받아 의도로 바꾸고 `object_used_ack`를 돌려보낸다 | `/ws/device/{device_id}` |
+| I6 기물 작동 | L2 ↔ L4 | `object_used`를 받아 의도로 바꾸고, 엔진 결과(`IntentHandled`)를 받은 뒤 `object_used_ack {result, reason, t}`를 돌려보낸다 | `/ws/device/{device_id}` |
 | I7 의도 | L4 → L5 | `Intent`를 만든다. 출처(`InputSource`)를 채운다 | `Runtime/Contracts/PlatformContracts.cs` |
 | I8 이벤트 로그 | L5 → L4 → L2 | L5가 남긴 이벤트를 모아 보내고, 실패하면 다시 보낸다 | `POST /runs/{rid}/events` |
 | I9 평가 결과 | L5 → L4 → L2 | 결과를 `finish`로 보내고 레포트 문장을 청한다 | `POST /runs/{rid}/finish`, `/report` |
-| I12 훈련 세션 | L4 ↔ L2 | 학생 번호로 session, 맵 버전·시나리오로 run을 만든다. 상태를 보고하고 교관 중단을 받는다 | `POST /sessions`, `POST /sessions/{sid}/runs`, WS `status`·`abort` |
-| I13 공간·몸·분사 | L4 → L5 | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput`을 만든다 | `PlatformContracts.cs` |
-| I14 훈련 수명 (요청) | L4 ↔ L5 | 맵 준비, run 시작, 끝 알림, 다음 학생 준비 | 11절 요청 R7 |
+| I12 훈련 세션 | L4 ↔ L2 | 학생 번호로 session(v2), 맵 버전·시나리오로 run을 만든다. RUN_START 전에 멈추면 run을 취소한다. 상태(`phase`)를 보고하고 교관 중단(`abort {by, reason}`)을 받는다 | `POST /sessions`, `POST /sessions/{sid}/runs`, `POST /runs/{rid}/cancel`, WS `status`·`abort` |
+| I13 공간·몸·분사 | L4 → L5 | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput`을 만든다. `IAimSource`는 지운다 | `PlatformContracts.cs` |
+| I14 훈련 수명 | L4 ↔ L5 | `Prepare(map, RunContext)`, 브리핑 확인 때 `Begin()`, 다음 학생 때 `ResetForNextRun()`. `IntentHandled`로 ack, `RunEnded`로 끝 화면·전송. `Pause`에 `AbortConfirm`을 건다 | `ITrainingLifecycle`, `RunContext` |
 
 L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5절에 적는다.
 
@@ -79,13 +79,13 @@ L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5
 | 3 | 메뉴 | 손 | 선생님 | 맵, 정렬 상태, 서버 상태를 보인다. 버튼: 훈련, 다시 정렬, 맵 바꾸기, 현장 확인 | "훈련" → 정렬이 없으면 4, 있으면 5 |
 | 4 | A·B 정렬 | 손 | 선생님 | 안내 사진·메모를 보고 화면 가운데 십자선으로 A, B를 짚는다. 거리 검사 | 거리 통과 → 정렬 `Placed` → 5 |
 | 5 | 학생 번호 | 손 | 선생님 | 학년·반·번호를 고른다(4.8). "다음 번호"는 앞 학생 번호 + 1 | 확인 → 6 |
-| 6 | run 예약 | 손 | 앱 | `POST /sessions` → `POST /sessions/{sid}/runs` | 성공 → 7. 실패·`map_busy` → 5에 이유 표시 |
+| 6 | run 예약 | 손 | 앱 | `POST /sessions`(v2: `floor_map_id`, `floor_map_version`) → `POST /sessions/{sid}/runs` → I14 `Prepare(map, RunContext)` | 성공 → 7. 실패·`map_busy` → 5에 이유 표시 |
 | 7 | 착용 | 착용 | 선생님 | 렌즈 화면을 켠다. 학생이 케이스를 쓴다. 이 순간부터 터치를 버린다 | 볼륨 + 짧게 |
 | 8 | 렌즈 간격 | 착용 | 학생 | 맞춤 무늬를 보며 볼륨 +/− 짧게로 간격을 맞춘다 | "하나로 보임" = 볼륨 + 길게 |
 | 9 | 선 키 | 착용 | 학생 | 똑바로 서서 정면을 본다 | `mobile_runtime.rig.standing_average_s` 평균이 끝남 |
 | 10 | 문틀 확인 | 착용 | 학생·선생님 | 정렬에 안 쓴 문의 윤곽이 실제 문틀에 겹치는지 본다 | 볼륨 + 짧게 = 맞음 → 정렬 `Confirmed`. 볼륨 − 짧게 = 어긋남 → 12a |
-| 11 | 브리핑 | 착용 | 선생님 | 실패 장면, 천천히 걷기, 선생님 동행, 멈추는 법(볼륨 − 길게)을 보인다 | 볼륨 + 짧게 → L5에 run 시작(RUN_START) |
-| 12 | 훈련 | 착용 | 학생 | L5 진행(튜토리얼·화재·결말). 버튼·볼륨·시선으로 조작 | L5가 run을 끝냄 → 13 |
+| 11 | 브리핑 | 착용 | 선생님 | 실패 장면, 천천히 걷기, 선생님 동행, 멈추는 법(볼륨 − 길게)을 보인다 | 볼륨 + 짧게 → I14 `Begin()` (RUN_START → PreFire. Tutorial은 쓰지 않는다) |
+| 12 | 훈련 | 착용 | 학생 | L5 진행(PreFire·Fire·Ending). 버튼·볼륨·시선으로 조작 | I14 `RunEnded` → 13 |
 | 12a | 정렬 잃음 | 착용 | 선생님 | "멈추세요. 선생님이 케이스를 벗기고 A·B를 다시 짚습니다." run 예약을 취소한다 | 터치(잠금 뒤) → 4 |
 | 13 | 끝 | 착용 | 학생 | "훈련이 끝났습니다. 제자리에 서세요." | `mobile_runtime.end.touch_unlock_s` 뒤 터치, 또는 볼륨 + 짧게 → 14 |
 | 14 | 결과 | 손 | 선생님·학생 | 결과, 총점, 항목별 점수, 서버 저장 상태 | "다음 학생" → 5 (번호 + 1 채움). "메뉴" → 3 |
@@ -122,8 +122,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `LensFit` | | 볼륨 + 길게 → `Standing` |
 | `Standing` | | 선 키 끝 → `DoorCheck` |
 | `DoorCheck` | | 볼륨 + 짧게 → `Briefing`. 볼륨 − 짧게 → `AlignLost` |
-| `Briefing` | | 볼륨 + 짧게 → L5 run 시작 → `Training` |
-| `Training` | L5가 RUN_START를 남김 | L5 상태가 `Report` 또는 `Aborted` → `End` |
+| `Briefing` | | 볼륨 + 짧게 → `Begin()` → `Training` |
+| `Training` | `Begin()` 뒤 L5가 RUN_START를 남김 | `RunEnded` → `End` |
 | `End` | run 끝(어떤 결과든), 또는 RUN_START 전 중단 | 잠금 뒤 터치 또는 볼륨 + 짧게 → `Result`(run이 있었을 때) 또는 `Student`(RUN_START 전 중단) |
 | `AlignLost` | 문틀 어긋남, RUN_START 전 정렬 잃음 | 잠금 뒤 터치 → `Align` |
 | `Result` | | "다음 학생" → `Student`. "메뉴" → `Menu` |
@@ -133,8 +133,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 
 | 겹침 | 들어옴 | 그동안 | 끝 |
 | --- | --- | --- | --- |
-| `AbortConfirm` | 착용 상태 또는 `FieldCheck`에서 볼륨 − 길게 | L5 일시정지(R7 `PauseReason.AbortConfirm`). 화면: "멈출까요? 볼륨 − : 멈춤 / 볼륨 + : 계속" | 볼륨 − (짧게·길게) → 4.5 멈춤. 볼륨 + 짧게 → 계속 |
-| `TrackingHold` | `ISpaceProvider.Ready`가 false가 됨 | "멈추세요" 표시(4.6). 건물 가상 물체를 숨긴다 | Ready가 돌아옴 → 원래 상태. `mobile_runtime.tracking.lost_grace_s`를 넘김 → 4.6 표 |
+| `AbortConfirm` | 착용 상태 또는 `FieldCheck`에서 볼륨 − 길게 | L5 일시정지(I14 `PauseReason.AbortConfirm`). 화면: "멈출까요? 볼륨 − : 멈춤 / 볼륨 + : 계속" | 볼륨 − (짧게·길게) → 4.5 멈춤. 볼륨 + 짧게 → 계속 |
+| `TrackingHold` | `ISpaceProvider.Ready`가 false가 됨(L5는 `PauseReason.TrackingHold`로 일시정지, I13) | "멈추세요" 표시(4.6). 건물 가상 물체를 숨긴다 | Ready가 돌아옴 → 원래 상태. `tracking.lost_grace_s`(`runtime.json`)를 넘김 → 4.6 표 |
 
 **정렬 상태**(`AlignmentState`)
 
@@ -167,7 +167,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `FieldCheck` 케이스 렌즈 | 값 + | 값 − | 길게 = 다음 값, 마지막 값 뒤 = 저장 | 중단 확인(저장 안 함) |
 
 - 손에 든 화면(`Menu`, `Align`, `Student`, `Result` 등)에서는 볼륨 키를 쓰지 않는다. 화면 버튼을 쓴다.
-- 분사 중에는 볼륨 + 의 짧게 동작을 내지 않는다. "소화기를 들었나"는 L5가 알려 준다(R7).
+- 분사 중에는 볼륨 + 의 짧게 동작을 내지 않는다. "소화기를 들었나"는 I14 `HeldKinds`로 본다.
 - `Training`에서 볼륨 키 의도는 L5가 입력을 받을 때(`InputEnabled`)만 낸다. 일시정지 중에는 버린다. 중단 확인만 예외다.
 
 **터치**
@@ -185,30 +185,30 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 
 ### 4.4 버튼 신호 → 의도 (I6 → I7)
 
-`object_used`를 받으면 아래 순서로 처리하고, 결과와 상관없이 ack를 한 번 돌려보낸다.
+`object_used`를 받으면 아래 순서로 처리하고 ack(`result`, `reason`, `t`)를 한 번 돌려보낸다. 엔진에 넣은 의도는 I14 `IntentHandled`를 받은 **뒤에** ack를 보낸다.
 
 1. `press_id`가 이 run에서 이미 처리한 것이면 의도를 내지 않는다. ack는 처음과 같은 값으로 다시 보낸다.
 2. `run_id`가 지금 run이 아니면 버린다(`ignored`, 이유 `other_run`).
-3. L4 상태가 `Training`이 아니거나 L5가 입력을 받지 않으면(일시정지, `AbortConfirm`, `TrackingHold`) 버린다(`ignored`, 이유 `not_training` 또는 `paused`). L5 상태 조건은 R1.
+3. L5 상태가 PreFire·Fire가 아니면 버린다(`ignored`, `not_training`. 브리핑 중도 여기). 일시정지 중(`AbortConfirm`, `TrackingHold`)이면 버린다(`ignored`, `paused`).
 4. `target_id`가 이 맵에 없으면 버린다(`ignored`, 이유 `unknown_target`).
-5. 아래 표로 의도를 만들어 `MobilePlatform.Raise`로 넘긴다. `Intent.Source`는 `source`가 `button`이면 `Button`, `staff`면 `Staff`다.
+5. 아래 표로 의도를 만들어 `MobilePlatform.Raise`로 넘긴다. `Source`는 `button` → `Button`, `staff` → `Staff`. `PressId`, `ServerTime`을 채운다. `IntentHandled`가 `applied`면 `applied`, 아니면 `rejected` + L5의 이유(예 `no_towel`, `already_done`)로 ack.
 6. `press_id`를 처리한 목록에 넣는다. 목록은 run이 끝나면 비운다.
 
 | 대상 (`floor_map` 기물 `kind` 또는 `e_`) | 낼 의도 | L4가 더 보는 것 |
 | --- | --- | --- |
 | `alarm` | `Use(o_)` | — |
 | `elevator_button` | `Use(o_)` | — |
-| `extinguisher` | `Grab(o_)` | 이미 들고 있으면 의도 없음(`already_done`) |
-| `towel` | `Grab(o_)` 뒤 같은 프레임에 `TowelToggle` | 이미 수건을 쓰고 있으면 의도 없음(`already_done`) |
-| `faucet` | `Use(o_, HoldSeconds = runtime.pc.faucet_hold_s)` | — (수건이 없으면 L5가 무시) |
+| `extinguisher` | `Grab(o_)` | — |
+| `towel` | `Grab(o_)` 뒤 같은 프레임에 `TowelToggle` | — (버튼의 `TowelToggle`은 켜기만, L5) |
+| `faucet` | `Use(o_, HoldSeconds = held_s)` | — (수건이 없으면 L5가 `rejected: no_towel`) |
 | `phone`, `document`, `bag` | `Grab(o_)` | — |
-| 문 `e_` (손잡이 버튼) | `HandleCheck(e_, HoldSeconds = runtime.pc.handle_hold_s)` | — |
+| 문 `e_` (손잡이 버튼) | `HandleCheck(e_, HoldSeconds = held_s)` | — |
 | `window`, 그 밖 | 없음(`unknown_target`) | — |
 
-- `HoldSeconds`에는 L5가 요구하는 시간을 그대로 넣는다. 버튼의 `held_s`는 진단 로그에만 남긴다. 버튼 한 번이 "다 했다"는 뜻이기 때문이다.
-- "이미 들고 있음", "수건 씀"은 L5가 알려 주는 상태로 본다(R7).
-- 의도를 내면 그 기물 표지를 `mobile_runtime.safety.press_flash_s` 동안 밝게 깜빡인다. 학생이 눌림이 먹혔는지 안다.
-- **ack**: `{"type": "object_used_ack", "press_id": ..., "ignored": bool}`. `reason`, `t`(훈련 시각) 칸은 R2로 요청한다.
+- `HoldSeconds`에는 I6 `held_s`를 그대로 넣는다. 대신 누르기(`held_s: null`)는 null이다. 누르고 있기 검사는 L5가 한다. L4는 L5의 시간 설정을 읽지 않는다.
+- "이미 했음" 판단도 L5가 한다(`rejected: already_done`). L4는 따로 막지 않는다.
+- `applied`면 그 기물 표지를 `mobile_runtime.safety.press_flash_s` 동안 밝게 깜빡인다. 학생이 눌림이 먹혔는지 안다.
+- **ack**: `{"type": "object_used_ack", "press_id", "result": "applied"|"ignored"|"rejected", "reason", "t"}`. `t`는 run 밖이면 null.
 - 받은 시각과 처리 결과를 진단 로그 `button` 줄에 남긴다(5.4).
 
 ### 4.5 중단 길
@@ -218,16 +218,16 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 시작 | 확인 | 그다음 |
 | --- | --- | --- |
 | 학생·선생님이 볼륨 − 길게 | `AbortConfirm`. 그동안 L5 일시정지 | 볼륨 − → 멈춤. 볼륨 + 짧게 → 계속 |
-| 교관 화면 중단(WS `abort`) | 없음(선생님이 이미 정함) | 바로 멈춤 |
-| 망 끊김이 `mobile_runtime.network.lost_abort_s`를 넘김 | 없음 | 바로 멈춤 |
+| 교관 화면 중단(WS `abort {by, reason}`) | 없음(선생님이 이미 정함) | 바로 멈춤. `GameFlow.Abort`를 부르지 않고 `Abort(By, Reason)` 의도로 넣는다 |
+| 망 끊김이 `network.lost_abort_s`(`runtime.json`)를 넘김 | 없음 | L5가 ABORT(system, network)로 끝냄(I8). L4는 끝 화면만 |
 | 추적 상실이 `tracking.lost_grace_s`를 넘김 | 없음 | L5가 멈춤(I13). L4는 끝 화면만 |
 
 **멈춤**은 L4 상태에 따라 다르다.
 
 | L4 상태 | 하는 일 | 끝 화면 다음 |
 | --- | --- | --- |
-| `Training` | L5에 `Abort` 의도(by·reason, R3). L5가 ABORT·RUN_END를 남기고 run을 끝낸다. L4는 events·finish를 보낸다 | `Result` |
-| `PutOn` ~ `Briefing` (RUN_START 전) | run 예약 취소(R4). L5 run은 시작하지 않는다 | `Student` (같은 번호 채움) |
+| `Training` | L5에 `Abort(By, Reason)` 의도(I7). L5가 ABORT·RUN_END를 남기고 run을 끝낸다. L4는 events·finish를 보낸다 | `Result` |
+| `PutOn` ~ `Briefing` (RUN_START 전) | run 예약 취소(I12 `POST /runs/{rid}/cancel`). L5 run은 시작하지 않는다 | `Student` (같은 번호 채움) |
 | `FieldCheck` | 측정을 멈춘다. 보행 정확도는 진단 로그를 닫는다 | `Menu` |
 
 - ABORT의 `data.by`·`data.reason`은 I8을 따른다: 볼륨 키 = `trainee`/`trainee_request`, 교관 = `staff`/`staff_request`, 망 = `system`/`network`. 추적 상실(`system`/`tracking_lost`)은 L5가 정한다.
@@ -241,8 +241,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 끊긴 동안 | 화면 가운데 큰 글자 "멈추세요"(밝게, 어둡게 하기와 연기 위). 건물 가상 물체를 숨긴다. 진단 로그 `track` |
 | `tracking.lost_grace_s` 안에 돌아옴 | 돌아온 카메라 위치가 끊기기 직전과 수평으로 `tracking.max_regain_jump_m` 넘게 다르면 정렬을 잃은 것으로 본다(`None`, Ready는 false로 남음). 아니면 `Ready = true`, 원래 상태로 |
 | AR 세션이 초기화됨(원점이 바뀜) | 정렬을 잃은 것으로 본다(`None`) |
-| `Training` 중 Ready가 `lost_grace_s` 넘게 false | L5가 ABORT(`system`, `tracking_lost`)로 끝낸다(I13). L4는 `End`로 간다. 정렬은 `None`으로 한다. 다음 학생 전에 다시 정렬한다 |
-| RUN_START 전 착용 상태에서 `lost_grace_s`를 넘김 | run 예약을 취소하고(R4) `AlignLost`로 간다 |
+| `Training` 중 Ready가 false | L5가 `PauseReason.TrackingHold`로 멈춘다. `lost_grace_s` 넘게 false면 L5가 ABORT(`system`, `tracking_lost`)로 끝낸다(I13). L4는 `End`로 간다. 정렬은 `None`으로 한다. 다음 학생 전에 다시 정렬한다 |
+| RUN_START 전 착용 상태에서 `lost_grace_s`를 넘김 | run 예약을 취소하고(`/cancel`, reason `tracking_lost`) `AlignLost`로 간다 |
 
 - 지금 코드는 추적이 한 번만 끊겨도 정렬을 지운다(`TrackedBuildingSpace.LoseTracking`, `MobilePlatform.LoseTracking`). I13의 "짧게 끊겼다 돌아오면 이어 간다"와 맞지 않아서 바꾼다(6절).
 - `Ready`가 false인 동안 L5는 SAMPLE을 남기지 않는다(I13). 그래서 L4는 그동안 `IPlayerRig.Head`를 마지막 값으로 둔다.
@@ -261,13 +261,13 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 - **버튼 기물 표지**: 실제 버튼 자리를 둘러싼 고리와 이름표(I4 `buttons[].label`). 가운데는 비워 실제 버튼을 가리지 않는다. 가상 기물 모델이 버튼 자리를 덮으면 그 모델을 `safety.button_clear_radius_m` 밖으로 옮겨 그린다(12/08 원인 ②: 가상 물건이 손과 실제 물체를 가림).
 - **문틀 윤곽**: 맵의 모든 `edges`(문, 통로)를 `safety.door_outline_width_m` 굵기로. 손잡이 버튼이 있는 문은 손잡이 자리에 표지를 더한다.
 - 색과 굵기는 `safety.*` 설정이다. 밤이 아닐 때도 같은 층을 그린다(밝기만 다르다).
-- 밤 여부와 밝기는 시나리오가 정한다(R9). 시나리오에 값이 없으면 `night.enabled`를 쓴다.
+- 밤 여부와 밝기는 시나리오 `lighting: {mode, camera_brightness}`(I3)가 정한다. 없으면 `night.*`를 쓴다.
 - 화면 흔들림은 쓰지 않는다(`SetShake`는 아무것도 하지 않는다, 지금과 같음).
 
 ### 4.8 학생 번호
 
-- 형식은 `학년-반-번호`(예 `2-3-15`)다. 기존 `participant_code`(16자)에 넣는다. 정규식은 L2가 정하고(I12), 폰은 같은 식으로 보내기 전에 검사한다(R11).
-- 입력: 학년 `participant.grade_max`, 반 `participant.class_max`, 번호 `participant.number_max`까지 고르는 숫자 버튼. 자판은 쓰지 않는다.
+- 형식은 `학년-반-번호`(예 `2-3-15`)다. 기존 `participant_code`(16자)에 넣는다. 정규식은 I12의 것(계약 파일에 고정)을 폰도 보내기 전에 쓴다. 서버가 정규화한 `participant_code`를 응답으로 준다.
+- 입력: 학년 `participant.max_grade`, 반 `participant.max_class`, 번호 `participant.max_number`(서버 값과 같게)까지 고르는 숫자 버튼. 자판은 쓰지 않는다.
 - "다음 학생"은 앞 학생의 번호 + 1을 채운다. 선생님은 확인만 누른다.
 - 학생 번호는 서버 session에만 있다. 폰은 RUN_START에 넣지 않는다(I8, D6). 결과 화면과 진단 로그 `session` 줄에는 남기지 않는다. 폰에 남는 학생 정보는 서버로 아직 못 보낸 run의 요청 본문뿐이고, 보내면 지운다.
 
@@ -280,7 +280,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
   - `anchors`에 `A`·`B`가 있음
   - Core `FloorMapConverter`로 만든 구역 그래프가 묶음의 `zone_graph`와 같음. 다르면 그 맵으로 훈련하지 않는다("맵 변환 불일치", 진단 로그에 차이)
   - `buttons[].target_id`가 맵에 있음. 없는 것은 버리고 알린다
-- 시나리오는 묶음의 `scenarios[]`에서 고른다(하나면 자동). 지금의 템플릿 변환(`FloorMapScenario`)은 폰에서 쓰지 않는다. 시나리오가 실제 ID를 가리키기 때문이다(I3).
+- `checkable_edges`(I14 `RunContext`, I8 RUN_START): `buttons` 가운데 `target_id`가 `e_`인 문을 모은다. L4가 만든다
+- v1 묶음의 시나리오는 1개다. 그것을 쓴다. 지금의 템플릿 변환(`FloorMapScenario`)은 폰에서 쓰지 않는다. 시나리오가 실제 ID를 가리키기 때문이다(I3).
 - 저장한 버전은 바뀌지 않으므로(I3) 캐시는 버전마다 그대로 쓴다. 서버에 더 새 버전이 있으면 목록에 "새 버전 v○"을 보인다. 자동으로 바꾸지 않는다.
 - 맵 하나에 최근 `maps.keep_versions`개 버전만 남긴다. 보내지 않은 run이 가리키는 버전은 지우지 않는다.
 
@@ -306,11 +307,12 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 훈련 중 | L5 이벤트는 먼저 로컬 run 파일(`runs/{run_id}.jsonl`)에 쓴다(있음). `network.upload_interval_s`마다 묶어 보낸다(있음) |
 | 보낸 위치 | 서버가 준 `last_seq`를 `runs/pending.json`에 적는다. 다음은 `last_seq + 1`부터 보낸다. 서버는 `(run_id, seq)` 중복을 버린다(있음) |
 | 실패 (5xx, 망) | `network.retry_delays_s` 뒤 다시. 다 실패하면 오프라인으로 두고 `network.offline_probe_s`마다 `/health`(있음). 큐는 버리지 않는다 |
+| 닫힌 run | 서버가 `closed`로 닫은 run에도 events·finish를 보낸다. 서버가 받아 저장한다(I12) |
 | 4xx | 그 묶음을 버리지 않는다(지금은 버림). 진단 로그에 남기고 그 run 전송을 멈춘다. 결과 화면에 "서버 거절: 선생님 확인"을 보인다 |
 | run 끝 | 이벤트를 다 보낸 뒤 `finish`(I9). 그다음 `report`(LLM 문장, `network.report_timeout_s`). 문장이 늦으면 결과 화면은 점수와 문장 틀로 먼저 보인다(있음) |
 | 앱을 다시 켬 | `runs/pending.json`에 남은 run을 이어 보낸다. 다 보내면 그 항목을 지운다 |
-| WS 끊김 | 훈련 중 `network.ws_ping_timeout_s` 넘게 조용하면 L5 일시정지(`ServerDisconnected`, 있음). 화면 "서버 연결 확인 중". `mobile_runtime.network.lost_abort_s`를 넘기면 중단(4.5). 이 값은 서버 `runs.stale_s`보다 작아야 한다 |
-| 상태 보고 | WS `status`를 `network.ws_status_interval_s`마다(있음). L4 단계 `phase`를 더한다(R5) |
+| WS 끊김 | **멈추지 않는다.** 훈련은 계속하고 이벤트는 쌓았다가 다시 보낸다. 지금의 ping 감시 일시정지(`ServerDisconnected`)는 폰에서 쓰지 않는다. 화면 구석에 "서버 연결 끊김"만 보인다. `network.lost_abort_s`(`runtime.json`)를 넘기면 L5가 ABORT(system, network) |
+| 상태 보고 | WS `status`를 `network.ws_status_interval_s`마다(있음). 선택 칸 `phase`(I12 값)를 더한다 |
 
 ## 5. 데이터 형식과 설정 키
 
@@ -331,19 +333,22 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 ### 5.2 I6 ack
 
 ```
-{ "type": "object_used_ack", "press_id": "p_...", "ignored": false }
-{ "type": "object_used_ack", "press_id": "p_...", "ignored": true }
+{ "type": "object_used_ack", "press_id": "p_...", "result": "applied", "t": 12.3 }
+{ "type": "object_used_ack", "press_id": "p_...", "result": "ignored", "reason": "not_training", "t": null }
+{ "type": "object_used_ack", "press_id": "p_...", "result": "rejected", "reason": "no_towel", "t": 40.1 }
 ```
 
-`reason`과 `t`를 더하는 것은 R2로 요청한다. 요청이 받아들여지면 `reason`은 `not_training`, `paused`, `other_run`, `unknown_target`, `already_done` 가운데 하나다.
+- `ignored`의 `reason`: `not_training`, `paused`, `other_run`, `unknown_target` (L4가 정함).
+- `rejected`의 `reason`: I14 `IntentHandled`의 이유 (L5가 정함).
 
 ### 5.3 의도 출처 (I7)
 
 | 입력 | `Intent.Source` |
 | --- | --- |
-| 볼륨 키, 시선 | `Local` |
+| 볼륨 키, 시선 | `Local` (학생 중단은 `Abort(By=Trainee, Reason=TraineeRequest)`) |
 | `object_used`, `source: button` | `Button` |
-| `object_used`, `source: staff` | `Staff` |
+| `object_used`, `source: staff` | `Staff` (`HoldSeconds = null`) |
+| WS `abort` | `Abort(By=Staff 또는 System, Reason=WS reason)` |
 
 ### 5.4 진단 로그 종류 (L4 안의 형식, `contracts/schemas/diag_event.schema.json`)
 
@@ -351,8 +356,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | --- | --- | --- |
 | `session`, `track`, `align`, `confirm`, `reject`, `wear`, `flow`, `sample`, `jump`, `mark` | 있음 | 그대로. `session`에 학생 번호를 넣지 않는다 |
 | `hand`, `hand_action` | 버림 | 손 인식 제거 |
-| `button` | 새로 | `press_id`, `target_id`, `source`, `held_s`, `server_time`, 받은 시각, 결과(`raised`/`ignored`+이유), 낸 의도 |
-| `ack` | 새로 | `press_id`, 보낸 시각, 보내기 실패 여부 |
+| `button` | 새로 | `press_id`, `target_id`, `source`, `held_s`, `server_time`, 받은 시각, ack 결과(`applied`/`ignored`/`rejected` + `reason`), 낸 의도, `IntentHandled`까지 걸린 시간 |
+| `ack` | 새로 | `press_id`, `result`, `reason`, `t`, 보낸 시각, 보내기 실패 여부 |
 | `lens_fit` | 새로 | 시작 값, 끝 값(mm), 걸린 시간 |
 | `abort` | 새로 | 시작(키·교관·망·추적), 확인 결과(멈춤·계속), L4 상태 |
 | `net` | 새로 | WS 연결·끊김, 전송 실패, 오프라인 전환 |
@@ -377,20 +382,20 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `mobile_lens.*` | 렌즈 합성. `lens_separation_mm`은 케이스 기본값, 학생별 값은 `lens_fit`으로 run마다 |
 | `mobile_lens.screen_dpi` | 0이면 안드로이드 `DisplayMetrics.xdpi`를 읽는다(지금은 `Screen.dpi`). 12/08 원인 ①: S26의 `Screen.dpi`(450)는 실제 xdpi(375.8)와 달라 렌즈 간격이 약 20% 넓게 그려졌을 수 있다 |
 | `runtime.network.*` | 전송·재전송·WS (4.11) |
-| `runtime.pc.handle_hold_s`, `runtime.pc.faucet_hold_s`, `runtime.pc.talk_range_m` | 버튼 의도의 `HoldSeconds`, NPC 말 걸기 거리 |
+| `runtime.pc.talk_range_m` | NPC 말 걸기 거리 |
 | `app_config.server_url`, `.device_id`, `.device_token` | 서버 연결 |
+
+**새 키 (`runtime.json`, L5와 함께 읽음)**: `tracking.lost_grace_s`(추적 상실 기다림), `network.lost_abort_s`(서버 연결 상실 후 중단, `runs.stale_s`보다 작게).
 
 **새 키 (`mobile_runtime.json`)**
 
 | 키 | 뜻 |
 | --- | --- |
-| `tracking.lost_grace_s` | 추적 상실을 기다려 주는 시간 (INTERFACES 설정 키, L5도 읽는다) |
 | `tracking.max_regain_jump_m` | 돌아온 뒤 이보다 크게 뛰면 정렬을 잃은 것으로 봄 |
-| `network.lost_abort_s` | WS 끊김이 이보다 길면 중단 (`runs.stale_s`보다 작게) |
 | `lens_fit.step_mm` | 학생별 렌즈 간격 한 번 누름의 변화 |
 | `lens_fit.min_mm`, `lens_fit.max_mm` | 학생별 렌즈 간격 범위 |
 | `lens_fit.done_hold_s` | "하나로 보임" 볼륨 + 길게 시간 |
-| `participant.grade_max`, `.class_max`, `.number_max` | 학생 번호 고르기 범위 |
+| `participant.max_grade`, `.max_class`, `.max_number` | 학생 번호 고르기 범위 (서버 같은 이름 값과 맞춤) |
 | `end.touch_unlock_s` | 끝·정렬 잃음 화면에서 터치를 받기 시작하는 시간 |
 | `night.enabled`, `night.camera_brightness`, `night.min_camera_brightness` | 밤 연출 기본값과 카메라 영상 밝기 하한 |
 | `safety.door_outline_width_m`, `safety.door_outline_color` | 문틀 윤곽 |
@@ -405,7 +410,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 키 | 이유 |
 | --- | --- |
 | `mobile_runtime.participant_code` | 학생 번호는 화면에서 입력 |
-| `mobile_runtime.door_crossing.*` | 문 통과 판단이 L5로 감(I7). L5가 같은 값을 쓰면 옮긴다 |
+| `mobile_runtime.door_crossing.*` | `runtime.json`의 `doors.crossing.*`로 옮김(L5) |
 | `mobile_runtime.handheld.touch_controls`, `.text_replace` | 손에 든 채 훈련하는 모드 제거 |
 | `mobile_runtime.diag.hand_sample_interval_s` | 손 제거 |
 | `mobile_input.handle_check_radius_m`, `.handle_hold_s`, `.observation_max_gap_s`, `.hand_max_age_s`, `.hand_ui_distance_m`, `.hand_interaction.*` | 손 제거. 손잡이 확인은 버튼 |
@@ -421,7 +426,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | --- | --- | --- |
 | `Platform/Mobile/Runtime/MobilePlatform.cs` | 바꿈 | A·B 정렬을 `Space/AbAlignment.cs`로 뗌. 손에 든 채 훈련(터치 줍기·쓰기, 수건·내려놓기·가방 버튼, 터치 분사, 터치 멈춤 버튼) 제거. `DoorCrossingDetector`와 `ToggleDoor`, `IDoorStateConsumer` 제거(L5로). `LoseTracking`은 정렬을 지우지 않게(4.6). `SprayHeld` = 볼륨 + 누름 |
 | `Platform/Mobile/Runtime/MobilePlatform.Wearable.cs` | 바꿈 | `UpdateCaseTouch`가 착용을 끄지 않고 터치를 버림. `LensFit` 단계, `AbortConfirm`, `End`·`AlignLost` 화면 추가. `WearReject`의 "교관 화면으로" 제거(중단 길 하나만). 문구를 버튼·볼륨으로 |
-| `Platform/Mobile/Runtime/MobilePlatform.Hands.cs` | 버림 | 손 조준. `IAimSource`를 구현하지 않으면 `SprayAim`이 화면 중앙을 쓴다 |
+| `Platform/Mobile/Runtime/MobilePlatform.Hands.cs` | 버림 | 손 조준. `IAimSource`는 계약에서 지운다(I13). `SprayAim`은 화면 중앙만 |
 | `Platform/Mobile/Runtime/MobilePlatform.Diag.cs` | 바꿈 | 손 표본 제거, 5.4의 새 종류. 보행 정확도는 중단 길로 메뉴에 나옴 |
 | `Platform/Mobile/Runtime/RootAlignment.cs`, `AssemblyInfo.cs` | 씀 | |
 | `Platform/Mobile/Input/VolumeKeys.cs`, `LongPressDetector.cs` | 씀 | |
@@ -446,9 +451,9 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `Platform/Mobile/FloorProbe.cs`, `Platform/Mobile/Editor/BuildFloorProbe.cs` | 버림 | 정렬 실험 앱. 본 앱이 대신한다 |
 | `Platform/Mobile/Editor/BuildMobile.cs` | 바꿈 | 손 에셋 빼기. 장면 구성(앱 셸 + 훈련 한 장면) |
 | `Runtime/Platform/TrackedBuildingSpace.cs` | 바꿈 | `Aligned`와 `Tracking`을 나눔. `Ready = Aligned && Tracking`. `LoseTracking()`은 `Tracking`만 끔. `InvalidateAlignment()` 추가 |
-| `Runtime/Contracts/PlatformContracts.cs` | 바꿈 | `Intent.Source`(I7), 중단 사유(R3) |
-| `Runtime/Net/ServerClient.cs` | 바꿈 | `object_used` 받기와 ack, session에 `floor_map_id`·`floor_map_version`, run 예약·취소, `map_busy`, `last_seq`로 재전송, 4xx를 버리지 않음, `pending.json`, `status.phase`, 맵 목록·내려받기. PC 동작은 그대로 둔다(PC 회귀) |
-| `Runtime/Bootstrap.cs` | 바꿈(L5와 함께) | 학생마다 장면을 다시 읽지 않고 run을 새로 시작(R7). 서버 중단을 L4 중단 길로 넘김 |
+| `Runtime/Contracts/PlatformContracts.cs` | 바꿈 | `Intent`의 `HoldSeconds?`, `Source`, `PressId`, `ServerTime`, `By`, `Reason`(I7). `IAimSource` 삭제(I13). `ITrainingLifecycle`·`RunContext`(I14, L5 구현) |
+| `Runtime/Net/ServerClient.cs` | 바꿈 | `object_used` 받기와 ack(`result`), WS `abort`를 의도로, ping 감시 일시정지를 폰에서 끔, sessions v2(`schema_version: 2`)에 `floor_map_id`·`floor_map_version`, run 예약·취소(`/cancel`), `map_busy`(+`busy`), `last_seq`로 재전송, 4xx를 버리지 않음, `pending.json`, `status.phase`, 맵 목록·내려받기. PC 동작은 그대로 둔다(PC 회귀) |
+| `Runtime/Bootstrap.cs` | 바꿈(L5와 함께) | I14 `ITrainingLifecycle` 구현(L5). 서버 중단은 L4가 의도로 넣음 |
 | `Runtime/World/FloorMapSource.cs` (`RegisteredFloorMapSource`) | 폰에서 안 씀 | 폰은 `Maps/BundleFloorMapSource.cs`. PC·시험이 쓰면 남긴다 |
 | `Core/FloorMap/FloorMapContracts.cs` (`FloorAnchors`) | 바꿈 | `A`·`B` 속성에 `[JsonProperty("A")]`, `[JsonProperty("B")]`. 지금은 `FireDrillJson`의 snake_case 규칙이 `"a"`·`"b"`로 쓴다(12/08 계약 어긋남의 원인). 읽기는 Newtonsoft가 대소문자를 가리지 않아 예전 파일도 읽힌다. 시험: 직렬화 결과가 `floor_map.schema.json`을 통과 |
 | `Core/FloorMap/FloorMapScenario.cs` | 폰에서 안 씀 | 시나리오는 묶음에서 옴 |
@@ -471,12 +476,12 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 내려받기 실패 | 그 버전을 캐시에 넣지 않음. 앞 버전은 그대로 | 이유 + "다시" |
 | 묶음 검사 실패, 구역 그래프 불일치 | 그 맵으로 훈련 막음 | 무엇이 틀렸는지 한국어로 |
 | `POST /sessions` 실패, 학생 번호 형식 거절(422) | `Student`에 머묾 | 서버 메시지 |
-| `POST /runs` 409 `map_busy` | `Student`에 머묾 | "이 층에서 다른 훈련이 진행 중입니다. 끝난 뒤 다시 누르세요" |
+| `POST /runs` 409 `map_busy` | `Student`에 머묾 | "이 층에서 다른 훈련이 진행 중입니다" + `busy`의 기기·시작 시각. 교관은 웹에서 강제로 닫을 수 있다(I11) |
 | 볼륨 키 플러그인 없음(`VolumeKeys.Available = false`) | 훈련 시작 막음. 중단 길이 없기 때문이다 | "볼륨 키를 읽을 수 없습니다" |
 | 배터리 `device.min_battery_pct` 미만 | 훈련 시작 막음 | 배터리 표시 |
 | 발열 경고(안드로이드 열 상태) | 메뉴에 경고만 | 진단 로그 `session`에 기록 |
 | 앱이 잠시 멈춤(홈 제스처, 전화) | 추적 상실과 같다(4.6) | "멈추세요" |
-| 훈련 중 WS 끊김 | 4.11 | "서버 연결 확인 중" |
+| 훈련 중 WS 끊김 | 계속 진행, 쌓아 두고 재전송(4.11) | "서버 연결 끊김" (구석) |
 | `object_used` 이상(모르는 대상, 다른 run) | 의도 없음, ack `ignored` | 없음 (진단 로그) |
 | 이벤트 4xx | 그 run 전송 멈춤, 로컬 파일 유지 | 결과 화면 "서버 거절" |
 | 예외 | 착용 중 예외가 나도 볼륨 키 처리와 중단 길은 따로 돈다(`VolumeKeyHub`가 다른 구성 요소에 기대지 않음) | |
@@ -501,7 +506,7 @@ L2, L5가 없어도 시험할 수 있게 한다.
 
 | 대상 | 시험 |
 | --- | --- |
-| `ObjectUsedAdapter` | 4.4 표의 모든 대상 → 의도. 같은 `press_id` 두 번 → 의도 한 번, ack 두 번 같은 값. 다른 run, 모르는 대상, 훈련 아님, 일시정지 → `ignored` |
+| `ObjectUsedAdapter` | 4.4 표의 모든 대상 → 의도. 같은 `press_id` 두 번 → 의도 한 번, ack 두 번 같은 값. 다른 run, 모르는 대상, 훈련 아님, 일시정지 → `ignored` + 이유. 가짜 `IntentHandled` rejected → ack `rejected` + 이유. `HoldSeconds = held_s`(staff는 null) |
 | `PhoneKeyMap` | 4.3 표: 상태 × (짧게, 길게, 사이 길이) → 동작. 소화기 들었을 때 볼륨 + 는 분사만 |
 | `PhoneFlow` | 4.2의 모든 전이. 어느 착용 상태에서든 중단 → 맞는 끝 화면. RUN_START 전 중단 → 예약 취소 |
 | `MapCache` | 임시 폴더에 쓰기·읽기, 쓰는 중 실패 → 남지 않음, `keep_versions`, 보내지 않은 run의 버전 보존 |
@@ -518,9 +523,9 @@ L2, L5가 없어도 시험할 수 있게 한다.
   1. 맵 목록 → 내려받기 → 정렬(가짜 A·B) → 학생 → 예약 → 착용 단계(볼륨 키) → 브리핑 → 훈련 → 버튼 `press`로 소화기 듦 → 볼륨 + 누름 동안 `SprayHeld` → 대피 → 결과 → 다음 학생(장면을 다시 읽지 않음, 정렬 유지)
   2. 착용 중 터치 20번 → 상태 그대로, 예외 0
   3. 각 착용 상태에서 볼륨 − 길게 → 확인 → 멈춤 → 끝 화면 → 맞는 다음 화면. 교관 `abort` → 확인 없이 끝 화면
-  4. 같은 `press_id` 두 번, 브리핑 중 press, 일시정지 중 press → ack 내용
+  4. 같은 `press_id` 두 번, 브리핑 중 press(`ignored: not_training`), 일시정지 중 press(`paused`), 수건 없이 수도(`rejected: no_towel`) → ack 내용
   5. 추적 끊김 `lost_grace_s`보다 짧게 → 이어 감. 길게 → ABORT `tracking_lost`, 정렬 `None`
-  6. WS 끊김 → 일시정지 → `lost_abort_s` → ABORT `network`. 서버 끊긴 동안 쌓인 이벤트가 다시 연결 뒤 빠짐없이 감
+  6. WS 끊김 → 훈련 계속(일시정지 없음) → `lost_abort_s` → ABORT `network`. 서버 끊긴 동안 쌓인 이벤트가 다시 연결 뒤 빠짐없이 감
   7. 앱 종료 뒤 다시 켬 → `pending.json`의 run을 이어 보냄
   8. `map_busy`, 422 학생 번호, 볼륨 키 없음 → 시작 막힘
 - PC 회귀: 기존 EditMode·PlayMode 전부 통과, 표준 로그 기대값 그대로.
@@ -541,7 +546,7 @@ L2, L5가 없어도 시험할 수 있게 한다.
 | 8 | 추적 상실(흰 벽 앞, 카메라 가리기) | 짧게 → 이어 감. 길게 → 중단, 다음 학생 전 다시 정렬 | |
 | 9 | 밤 연출 | 어두운 화면에서 버튼 표지·문틀이 보이고, 실제 바닥·장애물이 보인다 (착용자 확인) | 밝기 하한 올림 |
 | 10 | 학생 두 명 연달아 | 다시 정렬 없이 두 번째 학생이 끝까지. 두 run이 서버에 있음 | |
-| 11 | 공유기 껐다 켜기 (훈련 중) | 일시정지 → 돌아오면 이어 감, 또는 `lost_abort_s` 뒤 중단. 이벤트 빠짐 없음 | |
+| 11 | 공유기 껐다 켜기 (훈련 중) | 멈추지 않고 계속, 돌아오면 쌓인 이벤트가 감. `lost_abort_s`를 넘기면 중단. 이벤트 빠짐 없음 | |
 | 12 | 성능 | 훈련 내내 평균 29.5fps 이상(SPEC_MOBILE 11장) | 안전 층·어둡게 하기 비용 확인 |
 
 ## 9. 검수 기준
@@ -553,7 +558,7 @@ L2, L5가 없어도 시험할 수 있게 한다.
 | 착용 중 터치 | 케이스 넣기 10번에 착용 해제 0, 렌즈 화면 터치 예외 0 | PlayMode 2, 실기 2 |
 | 렌즈 간격 | 학생마다 조정, 3명 모두 하나로 보임 | 실기 3 |
 | 중단 길 | 모든 착용 상태·현장 확인에서 메뉴로 나옴. 교관 중단은 확인 없이 1초 안에 끝 화면 | PlayMode 3, 실기 5 |
-| 버튼 → 의도 | 4.4 표 전부, 중복 0, ack 100% (WS 연결 중) | EditMode, PlayMode 4, 실기 6·7 |
+| 버튼 → 의도 | 4.4 표 전부, 중복 0, ack 100% (WS 연결 중, `IntentHandled` 뒤) | EditMode, PlayMode 4, 실기 6·7 |
 | 버튼 지연 | `buttons.max_latency_ms` 이하 (반복 20번의 95%) | 실기 6 |
 | 분사 | 소화기를 든 동안 볼륨 + 누름 = 분사, 떼면 멈춤, 방향 화면 중앙 | PlayMode 1 |
 | 추적 상실 | 짧게 → 이어 감, 길게 → ABORT `tracking_lost`, 끊긴 동안 "멈추세요"와 가상 물체 숨김 | PlayMode 5, 실기 8 |
@@ -573,27 +578,16 @@ L2, L5가 없어도 시험할 수 있게 한다.
 | U1 | 중단 키를 볼륨 − 하나로 할지 (지금 명세는 "어느 쪽이든 길게") | 볼륨 − 하나 | 볼륨 + 는 분사에 쓴다. 두 키 동시는 안드로이드 접근성 단축키와 겹친다 |
 | U2 | 학생 중단에 확인 단계를 둘지 | 둔다 (FLOW 5단계). 대신 확인 중에는 훈련을 멈춘다 | 볼륨 키를 실수로 오래 누르는 경우가 있다 |
 | U3 | 학생별 렌즈 간격을 학생 번호로 저장해 다음에 쓸지 | 저장하지 않음 | D6(번호 말고 저장하지 않음)의 뜻에 가깝고, 조정이 몇 초면 끝난다 |
-| U4 | 밤 연출이 run 중에 바뀌는지(정전 등) | 처음엔 run 내내 같음 | 시나리오 칸 하나로 끝난다(R9) |
+| U4 | 밤 연출이 run 중에 바뀌는지(정전 등) | 처음엔 run 내내 같음 | 시나리오 `lighting` 칸 하나로 끝난다(I3) |
 | U5 | 결과 화면에 "같은 학생 다시"를 둘지 | 두지 않음 | 다음 학생 흐름을 단순하게. 필요하면 같은 번호로 새 session |
 | U6 | 현장 확인 결과를 서버에 올릴지 | 처음엔 폰 파일과 진단 로그만 | 맵 버전은 바꾸지 않는다. 올리려면 새 API가 필요하다 |
 | U7 | 데모 건물(시험용) 모드를 남길지 | 숨겨 남김(`menu.show_demo` false) | 서버 없이 책상 시험할 때 쓴다 |
 | U8 | 렌즈 시험 장면(`WearableTestScene`)을 남길지 | 남김 | 케이스가 바뀔 때 렌즈 값 맞추는 데 쓴다 |
 | U9 | NPC 말 걸기를 시선 + 볼륨 + 로 할지, 시선 머무름만으로 할지 | 시선 + 볼륨 + | NPC를 지나치며 보기만 해도 말을 거는 일을 막는다 |
 | U10 | 안전 층의 문틀을 모든 문·통로에 그릴지, 경로 위만 그릴지 | 모두 | 맵에 "경로" 정보가 없다 |
-| U11 | 훈련 중 WS가 끊기면 일시정지할지 (L5 명세 U5는 "폰에서는 일시정지하지 않음"을 권함) | L5 U5를 따른다. 그러면 4.11의 "L5 일시정지"를 "화면 표시만"으로 바꾼다. `network.lost_abort_s` 뒤 중단은 같다 | 실제 건물에서는 학생이 계속 걷는데 시계만 멈춘다 |
 
 ## 11. 인터페이스 변경 요청
 
-| # | 경계 | 바꿀 점 | 이유 |
-| --- | --- | --- | --- |
-| R1 | I6 | 폰이 `object_used`를 받아들이는 L5 상태를 "Fire, PreFire"에서 **"Tutorial, PreFire, Fire"**로 넓힌다. 브리핑은 L5의 `Calibration` 안이라 계속 무시된다 | 튜토리얼 심부름(서류 줍기)이 버튼으로만 된다. 튜토리얼에서 버튼을 무시하면 튜토리얼을 끝낼 수 없다. L5가 튜토리얼을 없애면 이 요청도 없어진다 |
-| R2 | I6 | ack에 선택 칸 `reason`(`not_training`, `paused`, `other_run`, `unknown_target`, `already_done`)과 `t`(처리한 훈련 시각, run 밖이면 null)를 더한다. 같은 `press_id`가 다시 오면 처음 ack를 그대로 다시 보낸다고 적는다 | 교관 화면이 "안 됨"의 이유를 보여야 선생님이 대신 누를지 정한다. `t`는 지연 조사에 쓴다 |
-| R3 | I7 | `Intent`에 중단 사유를 둔다: `Abort` 의도의 `AbortBy`(`trainee`, `staff`, `system`)와 `AbortReason`(`trainee_request`, `staff_request`, `network`). 추적 상실(`tracking_lost`)은 L5가 스스로 정하므로 의도로 오지 않는다 | I8의 ABORT `data.by`·`data.reason`을 L5가 채우려면 L4가 넘겨야 한다. 지금 `Intent`에는 칸이 없고, 서버 중단은 `Bootstrap`이 `GameFlow.Abort(by)`를 바로 부른다 |
-| R4 | I12 | **run 취소** `POST /runs/{rid}/cancel {reason}`를 새로 둔다. RUN_START 이벤트가 없는 run만 받는다. run을 `cancelled`로 닫고 그 맵을 바로 비운다. 레포트 목록(I10)에는 나오지 않는다. `reason`: `trainee_request`, `staff_request`, `door_check_failed`, `tracking_lost`, `network` | I12는 착용 전에 run을 만든다. 착용·문틀 확인·브리핑 중에 멈추면 그 run을 닫을 길이 없다. `finish`는 평가 결과가 있어야 하고, `runs.stale_s`를 기다리면 다음 학생이 그동안 `map_busy`에 막힌다. L2 명세의 R4(교관 강제 닫기, 같은 기기 새 run이 옛 run을 `replaced`로 닫음)와 함께 두면 좋다. 폰이 스스로 닫는 길이 이것이다 |
-| R5 | I12, I11 | WS `status`에 선택 칸 `phase`(L4 단계: `align`, `student`, `put_on`, `lens_fit`, `standing`, `door_check`, `briefing`, `training`, `abort_confirm`, `tracking_hold`, `end`)를 더하고, `GET /staff/devices`가 그대로 보여 준다 | RUN_START 전에는 L5 상태가 늘 `Calibration`이라 선생님이 착용이 어디까지 왔는지, 학생이 지금 "멈추세요"를 보고 있는지 알 수 없다 |
-| R6 | I8, I9, I12 | 서버가 `runs.stale_s`로 닫은 run에 늦게 온 `events`·`finish`를 어떻게 다루는지 정한다. 권하는 쪽: **받아 저장**하고, run에 `closed_by: stale` 표시를 남기며, outcome은 폰의 `finish`를 따른다 | 폰은 망이 끊긴 동안 로컬에 쌓았다가 다시 보낸다(4.11). 서버가 4xx로 거절하면 그 run의 기록이 서버에서 빠진다 |
-| R7 | 새 I14 (L4 ↔ L5) | **훈련 수명** 경계를 둔다. (1) `Prepare(IFloorMapSource, scenario_id, floor_map_id, floor_map_version)`: 맵·시나리오 준비. RUN_START의 `floor_map_*`·`scenario_id`가 여기서 온다(I8). (2) run ID: 기존 `IRunIdSource`로 L4가 예약한 `run_id`를 준다. (3) `CalibrationDone`(기존 `IPlatformCalibration`) = 브리핑 확인. (4) `RunEnded(outcome, evaluation)` 알림(I9는 그대로). (5) `ResetForNextRun()`: 장면을 다시 읽지 않고 다음 학생을 처음부터(새 session, attempt 1). (6) L4가 읽는 상태: `FlowState`, `InputEnabled`, 들고 있는 물건 종류, 수건 착용 여부. (7) `PauseReason`에 `AbortConfirm`을 더한다 | 정렬은 AR 세션에 묶여 있어 장면을 다시 읽으면 사라진다. 그런데 지금은 메뉴와 훈련이 다른 장면이고 학생마다 `Bootstrap`을 새로 띄운다. FLOW는 "앱을 끄지 않으면 다시 정렬할 필요가 없다"를 요구한다. 들고 있는 물건은 4.3(분사 키)·4.4(`already_done`)에 필요하다 |
-| R8 | I13 | 인터페이스는 그대로 두되 뜻을 적는다: `ISpaceProvider.Ready`가 false에서 true로 돌아오면 정렬이 그대로라는 뜻이다. 정렬을 잃었으면 L4는 다시 정렬할 때까지 Ready를 false로 둔다. 그래서 L5는 "짧은 상실 후 이어 가기"를 Ready만 보고 판단해도 된다 | 지금 구현은 상실 한 번에 정렬을 지워 I13의 "짧게 끊겼다 돌아오면 이어 간다"가 일어나지 않는다. L4가 고치지만, L5가 기대할 뜻을 경계에 적어 둔다 |
-| R9 | I3, I4 (`scenario.schema.json`) | 시나리오에 선택 칸 `lighting: {mode: "day" \| "night", camera_brightness}`을 더한다. 없으면 폰 설정 `night.*`를 쓴다 | 밤 연출을 시나리오마다 정하게 한다(같은 맵에 낮·밤 시나리오). L4가 카메라 영상 밝기를 정해야 안전 층을 밝게 남길 수 있다 |
-| R10 | I4 | 묶음에 `zone_graph`가 폰 변환과 다를 때 폰이 **훈련을 막는다**고 적는다 (지금은 계약 시험만 실패한다고 적음) | 실행 중에 두 그래프가 다르면 폰 평가와 서버 재계산(I9 `server_check`)이 어긋난다. 실기에서 미리 막는 편이 낫다 |
-| R11 | I12 | 학생 번호 정규식을 L2 명세에만 두지 말고 계약 파일(`server/app/schemas.py`의 `CreateSessionRequest`와 JSON Schema)에 고정한다. 폰은 같은 식으로 보내기 전에 검사한다 | 폰과 서버가 형식을 따로 적으면 어긋난다. 폰에서 미리 막아야 착용 전에 고칠 수 있다 |
+**INTERFACES v1에 모두 반영됨**(R1은 "안 함": Tutorial을 쓰지 않아 필요 없음. R2는 `result` 3값으로 바꿔 채택. R3~R11 채택, R7은 I14). 망 끊김(U11)은 "멈추지 않음"으로 정해졌다.
+
+남은 차이: 없음.

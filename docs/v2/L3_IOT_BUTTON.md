@@ -1,6 +1,6 @@
 # L3 IoT 버튼 명세서 (초안)
 
-> **상태: 초안 v0.1 (2026-12-11).** 사람 승인 전이다. 경계는 [INTERFACES.md](INTERFACES.md)의 I5를 따른다. I5를 바꿔야 할 점은 11절에 모았다.
+> **상태: 초안 v0.2 (2026-12-11).** 사람 승인 전이다. 경계는 [INTERFACES.md](INTERFACES.md) 확정안 v1의 I5를 따른다. 초안의 변경 요청은 모두 v1에 반영됐다(11절).
 > 부품 값과 가격은 웹 자료로 잡은 추정이다. 실물로 재기 전에는 "후보"이고, 9절 검수를 통과한 조합만 "고정"으로 적는다.
 
 ## 1. 목적과 범위
@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | I5 `POST /buttons/{button_id}/press` | L3 → L2 | 누를 때마다 보낸다 |
 | I5 `POST /buttons/{button_id}/heartbeat` | L3 → L2 | `buttons.heartbeat_s`마다 보낸다 |
-| I5 응답 `{accepted, routed}`, `{ok}`, `ErrorResponse` | L2 → L3 | LED 표시와 재전송 여부를 정한다 |
+| I5 응답 `{accepted, routed, press_id, reason?}`, `{ok, heartbeat_s, stay_awake}`, `ErrorResponse` | L2 → L3 | LED 표시와 재전송 여부를 정한다 |
 | 공통 규칙: 인증 | — | 헤더 `X-Button-Token`. 토큰은 서버 `.env`의 `BUTTON_TOKENS`에서 가져와 설정 도구로 버튼에 넣는다 |
 | 공통 규칙: ID | — | `button_id`는 `btn_[a-z0-9_]+` |
 | D4 망 | — | 훈련용 공유기 하나에 접속한다 |
@@ -131,7 +131,7 @@
 **운영 규칙**
 - 기본은 modem sleep이다. 반응 지연이 가장 짧고 펌웨어가 단순하다.
 - 수업 하루(약 8시간)는 1000 mAh로 넉넉하다. 훈련 전날 충전하는 것을 규칙으로 둔다.
-- `button.idle_sleep_s` 동안 누름이 없고 서버가 깨어 있으라고 하지 않으면 깊은 잠에 든다(4절). 깨어난 첫 누름은 1~3초 늦다. 그래서 진행 중인 run이 있는 동안은 잠들지 않게 한다(11절 요청 4).
+- `button.idle_sleep_s` 동안 누름이 없고 서버가 깨어 있으라고 하지 않으면 깊은 잠에 든다(4절). 깨어난 첫 누름은 1~3초 늦다. 그래서 진행 중인 run이 있는 동안은 잠들지 않게 한다(I5 heartbeat 응답 `stay_awake`).
 - 배터리가 `button.battery_low_pct` 아래면 LED로 알리고 heartbeat로 교관 화면에도 보인다.
 
 ### 3.4 이름표
@@ -202,7 +202,7 @@
 - Python도 막히면 Chrome·Edge의 Web Serial로 올린다(esptool-js 기반 페이지). 설치가 없다. 이 페이지를 저장소에 둘지는 10절.
 
 이 제약 때문에 **펌웨어를 자주 고치지 않아도 되게 만든다**.
-- 동작 수치는 NVS와 heartbeat 응답으로 바꾼다(11절 요청 4).
+- 동작 수치는 NVS와 heartbeat 응답으로 바꾼다(I5 heartbeat 응답 `stay_awake`).
 - 흐름 논리는 Python 참조 구현(`button_sim.py`)으로 먼저 시험한다(8절).
 
 ## 4. 동작 (상태 머신)
@@ -226,17 +226,17 @@
 | **켜짐** | 전원 켬, 깊은 잠에서 깸, 재부팅 | NVS에서 설정과 부팅 번호(`boot`)를 읽고 `boot`를 1 올려 저장. `seq`를 0으로. 깨어난 이유가 버튼이면 그 누름을 바로 누름 큐에 넣는다(뗀 순간을 그때부터 잰다) | 설정 없음·버튼 누른 채 `button.setup_hold_ms` → 설정 모드. 아니면 접속 |
 | **접속** | 켜짐, 대기 중 Wi‑Fi 끊김 | 공유기 접속(저장해 둔 채널·BSSID 먼저, 고정 IP 설정이 있으면 그대로). LED 파랑 천천히. 접속되면 heartbeat 한 번 | 성공 → 대기. `button.wifi_fail_sleep_s` 동안 실패 → 깊은 잠 |
 | **대기** | 접속 성공, 전송 끝 | Wi‑Fi modem sleep. `buttons.heartbeat_s`마다 heartbeat. 배터리 부족이면 `button.lowbatt_blink_s`마다 주황 짧게 | 버튼 눌림 → 누름. 끊김 → 접속. 마지막 누름 뒤 `button.idle_sleep_s` 지나고 `stay_awake`가 아님 → 깊은 잠 |
-| **누름** | 버튼 눌림(떨림 제거 후) | LED 흰색을 켜 둔다(학생에게 "눌리고 있음") | 뗌, 또는 누른 채 `button.hold_cap_ms` 도달 → 누름 큐에 `{seq, held_ms, released_at}`를 넣고 전송. 상한으로 보낸 뒤에는 뗄 때까지 새 누름을 만들지 않는다 |
+| **누름** | 버튼 눌림(떨림 제거 후) | LED 흰색을 켜 둔다(학생에게 "눌리고 있음") | 뗌, 또는 누른 채 `button.max_hold_ms` 도달 → 누름 큐에 `{seq, held_ms, released_at}`를 넣고 전송. 상한으로 보낸 뒤에는 뗄 때까지 새 누름을 만들지 않는다 |
 | **전송** | 큐에 누름이 있음 | 큐 맨 앞을 `POST /press`. 시도마다 `age_ms`를 새로 잰다 | 2xx `accepted: true` → 초록, 큐에서 뺌. 재시도할 오류 → 재전송. 재시도 안 할 오류 → 설정 오류 표시, 큐에서 뺌 |
 | **재전송** | 전송 실패(시간 초과, 연결 실패, 5xx) | `button.retry_backoff_ms` 표대로 기다렸다가 **같은 `boot`·`seq`로** 다시 보낸다 | 성공 → 대기. 뗀 뒤 `button.max_press_age_ms`가 지남 → 버림, 빨강 |
 | **설정 모드** | 위 그림 | 공유기에 접속하지 않는다. USB 시리얼 명령을 받는다(5.3). LED 파랑 빠르게 | `reboot` 명령, 또는 `button.setup_timeout_s` 동안 아무 명령 없음 → 켜짐(설정이 있을 때만) |
 | **깊은 잠** | 대기·접속에서 | LED 보라 천천히 1번 후 끔. GPIO4 Low로 깨어나게 한다 | 버튼 누름 → 켜짐 |
 
 **규칙**
-- **보내는 때는 "뗀 순간"이다.** `held_ms`가 있어야 하기 때문이다. 상한(`button.hold_cap_ms`)을 넘게 누르고 있으면 상한에서 보낸다. 그래서 버튼이 끼어 눌린 채여도 한 번만 보낸다.
+- **보내는 때는 "뗀 순간"이다.** `held_ms`가 있어야 하기 때문이다. 상한(`button.max_hold_ms`)을 넘게 누르고 있으면 상한에서 보낸다. 그래서 버튼이 끼어 눌린 채여도 한 번만 보낸다.
 - **누름은 순서대로 보낸다.** 전송 중에 또 누르면 큐에 쌓는다. 큐가 `button.press_queue_max`를 넘으면 가장 새 누름을 버리고 빨강을 켠다. 연타 판정은 서버가 한다(`buttons.debounce_s`). 버튼은 걸러 내지 않는다.
 - **`seq`는 같은 `boot` 안에서 누름마다 1씩 오른다.** 재전송은 `seq`를 바꾸지 않는다. 다른 누름이 같은 `seq`를 쓰는 일은 없다.
-- **`boot`는 켜질 때마다 1 오르는 번호다**(NVS 저장). 전원을 껐다 켜면 `seq`가 1부터 다시 시작하므로, 서버가 `(button_id, seq)`만 보면 새 누름을 옛 누름의 중복으로 버린다. 그래서 `boot`를 같이 보내 `(button_id, boot, seq)`로 판정하게 한다(11절 요청 1).
+- **`boot`는 켜질 때마다 1 오르는 번호다**(NVS 저장). 전원을 껐다 켜면 `seq`가 1부터 다시 시작하므로, 서버가 `(button_id, seq)`만 보면 새 누름을 옛 누름의 중복으로 버린다. 그래서 `boot`를 같이 보내 `(button_id, boot, seq)`로 판정하게 한다(I5 중복 키).
 - **오래된 누름은 보내지 않는다.** 뗀 뒤 `button.max_press_age_ms`가 지나면 버린다. 늦게 도착한 조작이 엉뚱한 때 반영되는 것보다 교관이 대신 누르는 편이 안전하다(I6과 같은 생각). 깊은 잠에서 깬 첫 누름이 이 시간 안에 못 가면 버려진다. 그래서 훈련 중에는 잠들지 않게 한다.
 - **heartbeat는 재전송하지 않는다.** 다음 heartbeat가 곧 온다. 누름 전송과 겹치면 누름을 먼저 보낸다.
 
@@ -250,30 +250,30 @@ Host: 192.168.0.10:8000
 Content-Type: application/json
 X-Button-Token: <BUTTON_TOKENS의 btn_01 토큰>
 
-{"schema_version": 1, "seq": 7, "held_ms": 640, "battery_pct": 83,
- "fw": "fdbtn-1.0.0+a1b2c3d",
- "boot": 42, "age_ms": 35}
+{"schema_version": 1, "boot": 42, "seq": 7, "held_ms": 640,
+ "age_ms": 35, "prev_rtt_ms": 48, "battery_pct": 83, "fw": "fdbtn-1.0.0+a1b2c3d"}
 ```
 
 | 칸 | 형식 | 뜻 | I5 |
 | --- | --- | --- | --- |
 | `schema_version` | 정수 | 1 | 있음 |
 | `seq` | 정수 ≥1 | 이번 부팅에서 몇 번째 누름인가 | 있음 |
-| `held_ms` | 정수 ≥0 | 누르고 있던 시간. 상한에서 보냈으면 `button.hold_cap_ms` | 있음 |
+| `held_ms` | 정수 ≥0 | 누르고 있던 시간. 상한에서 보냈으면 `button.max_hold_ms` | 있음 |
 | `battery_pct` | 정수 0~100 | 보낼 때의 배터리 | 있음 |
 | `fw` | 문자열 | `fdbtn-<버전>+<커밋 7자>` | 있음 |
-| `boot` | 정수 ≥1 | 부팅 번호 | **요청 1** |
-| `age_ms` | 정수 ≥0 | 뗀 순간부터 이 시도를 보낸 순간까지. 재전송마다 커진다 | **요청 2** |
+| `boot` | 정수 ≥1 | 부팅 번호. 중복 키는 `(button_id, boot, seq)` | 있음 |
+| `age_ms` | 정수 ≥0 (선택, 늘 보냄) | 뗀 순간(또는 상한 도달)부터 이 시도를 보낸 순간까지. 재전송마다 커진다. 서버는 `buttons.max_press_age_ms`를 넘으면 `too_old` | 있음 |
+| `prev_rtt_ms` | 정수 ≥0 (선택) | 직전 요청(press·heartbeat)을 보내고 응답을 받기까지 걸린 시간. 부팅 뒤 첫 요청이면 뺀다. 지연 측정에만 쓴다 | 있음 |
 
 응답 처리:
 
 | 응답 | 버튼이 하는 일 |
 | --- | --- |
-| 200 `{accepted: true, routed: true/false}` | 성공. 초록 1번. `routed`는 LED로 구분하지 않는다(연타·짝 없음·run 없음은 교관 화면에서 본다). 시리얼 로그에는 남긴다 |
+| 200 `{accepted: true, routed, press_id, reason?}` | 성공. 초록 1번. `routed`는 LED로 구분하지 않는다. `routed: false`의 `reason`(`unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`)은 교관 화면에서 본다. 버튼은 `press_id`, `routed`, `reason`을 시리얼 로그에 남긴다 |
 | 200 `{accepted: false}` | 성공으로 치고 재전송하지 않는다. 시리얼 로그에 남긴다 |
-| 401, 404, 422 | 재전송 안 함. 설정 오류 표시. 시리얼 로그에 `error.code` |
+| 401 `bad_token`(`BUTTON_TOKENS`에 없는 버튼 포함), 422 `invalid`, 그 밖의 4xx(409·429 빼고) | 재전송 안 함. 설정 오류 표시. 시리얼 로그에 `error.code` |
 | 409, 429, 5xx | 재전송 |
-| 시간 초과(`button.http_timeout_ms`), 연결 실패, 응답을 못 읽음 | 재전송. 서버가 처리했는데 응답만 잃었을 수 있으므로 같은 `seq`로 보낸다 |
+| 시간 초과(`button.http_timeout_ms`), 연결 실패, 응답을 못 읽음 | 재전송. 서버가 처리했는데 응답만 잃었을 수 있으므로 같은 `boot`·`seq`로 보낸다. 서버는 같은 키에 처음 응답(같은 `press_id`)을 그대로 돌려준다 |
 
 ### 5.2 heartbeat
 
@@ -281,13 +281,16 @@ X-Button-Token: <BUTTON_TOKENS의 btn_01 토큰>
 POST /buttons/btn_01/heartbeat
 X-Button-Token: <토큰>
 
-{"schema_version": 1, "battery_pct": 83, "rssi": -58, "fw": "fdbtn-1.0.0+a1b2c3d",
- "boot": 42, "uptime_s": 3600}
+{"schema_version": 1, "boot": 42, "uptime_s": 3600, "battery_pct": 83, "rssi": -58,
+ "fw": "fdbtn-1.0.0+a1b2c3d"}
 ```
 
 - `rssi`: dBm 정수(`WiFi.RSSI()`).
-- `boot`, `uptime_s`는 요청 3. 교관 화면이 "재부팅됨(배터리 끊김 의심)"을 알 수 있다.
-- 응답 `{ok: true}`. 요청 4가 받아들여지면 `{ok, heartbeat_s, stay_awake}`도 읽는다. 없는 칸은 무시하고 기본값을 쓴다.
+- `boot`, `uptime_s`: 교관 화면이 "재부팅됨(배터리 끊김 의심)"을 알 수 있다.
+- 응답 `{ok, heartbeat_s, stay_awake}`.
+  - `heartbeat_s`: 다음 heartbeat부터 이 간격을 쓴다. 펌웨어 기본값(5.4)은 응답을 받기 전에만 쓴다.
+  - `stay_awake`: true인 동안 `button.idle_sleep_s`가 지나도 깊은 잠에 들지 않는다. 언제 true인지는 서버가 정한다(L2).
+  - 칸이 빠졌거나 응답을 못 받으면 마지막으로 받은 값을 그대로 쓴다.
 - 오류 응답 처리는 press와 같다. 다만 재전송은 하지 않는다.
 
 ### 5.3 장치 설정 (NVS)
@@ -330,9 +333,9 @@ uv run --project firmware/button/tools python firmware/button/tools/button_confi
 
 | 키 | 제안 값 | 뜻 |
 | --- | --- | --- |
-| `buttons.heartbeat_s` | 30 | heartbeat 간격. INTERFACES의 서버·버튼 공용 키. 서버가 응답으로 주면 그 값을 쓴다(요청 4) |
+| `buttons.heartbeat_s` | 30 | heartbeat 간격. INTERFACES의 서버·버튼 공용 키. 서버가 heartbeat 응답으로 주면 그 값을 쓴다 |
 | `button.switch_debounce_ms` | 30 | 스위치 떨림 제거. 서버의 `buttons.debounce_s`(연타 무시)와 다르다 |
-| `button.hold_cap_ms` | 3000 | 이만큼 누르고 있으면 떼기 전에 보낸다 |
+| `button.max_hold_ms` | 3000 | 이만큼 누르고 있으면 떼기 전에 보낸다 |
 | `button.http_timeout_ms` | 800 | 한 번 시도의 응답 대기 |
 | `button.retry_backoff_ms` | [0, 150, 300, 600, 1000] | 재시도 사이 대기. 마지막 값을 계속 쓴다 |
 | `button.max_press_age_ms` | 4000 | 뗀 뒤 이 시간이 지나면 버림 |
@@ -357,7 +360,7 @@ uv run --project firmware/button/tools python firmware/button/tools/button_confi
 | 누르고 있는 동안 | 흰색 켜짐 |
 | 서버가 받음(`accepted`) | 초록 0.3초 1번 |
 | 보내지 못하고 버림 | 빨강 빠르게 3번 |
-| 설정 오류(401·404·422, Wi‑Fi 비밀번호 틀림) | 빨강·파랑 번갈아 3초. 누를 때마다 다시 |
+| 설정 오류(401·422, Wi‑Fi 비밀번호 틀림) | 빨강·파랑 번갈아 3초. 누를 때마다 다시 |
 | 접속 중 | 파랑 천천히 깜박 |
 | 접속 완료(켜진 직후 한 번) | 초록 1초 |
 | 배터리 부족 | 결과 표시 뒤 주황 2번, 그리고 `button.lowbatt_blink_s`마다 주황 짧게 1번 |
@@ -401,7 +404,7 @@ firmware/button/
 ```
 
 - `.gitignore`에 `firmware/button/config/site.local.json`, `firmware/button/**/defaults_gen.h`, `firmware/button/build/`를 더한다.
-- 토큰은 저장소에 두지 않는다. 서버 `.env`의 `BUTTON_TOKENS` 한 곳에만 둔다. 형식은 `DEVICE_TOKENS`와 같은 `button_id:token,...`로 하자고 요청한다(11절 요청 5).
+- 토큰은 저장소에 두지 않는다. 서버 `.env`의 `BUTTON_TOKENS` 한 곳에만 둔다. 형식은 `btn_id:token,...`이다(INTERFACES 공통 규칙). 토큰이 경로의 버튼 것이 아니면 401 `bad_token`이다.
 - I5의 스키마 파일(`contracts/button_press.schema.json` 등)은 계약 변경 커밋에서 만든다. L3 도구 테스트가 그 스키마로 본문을 검사한다.
 - 명령(저장소 루트에서, 처음 venv는 AGENTS.md처럼 시스템 Python으로 만든다):
 
@@ -423,16 +426,16 @@ firmware/button/
 | Wi‑Fi 비밀번호 틀림, 공유기 없음 | 접속 실패 사유 | `wifi_connect_timeout_s`마다 다시. `wifi_fail_sleep_s` 넘으면 깊은 잠 | 파랑 천천히(오래) → 보라. 비밀번호 오류면 설정 오류 모양 |
 | 서버 꺼짐, 주소 틀림 | 연결 실패 | 누름은 재전송 후 버림 | 누를 때마다 빨강 3번. 교관 화면에서 heartbeat 끊김 |
 | 토큰 틀림 (401) | 응답 | 재전송 안 함 | 설정 오류 모양 |
-| 모르는 버튼 (404) | 응답 | 재전송 안 함 | 설정 오류 모양 |
+| 모르는 버튼 (`BUTTON_TOKENS`에 없음 → 401 `bad_token`) | 응답 | 재전송 안 함 | 설정 오류 모양 |
 | 본문 오류 (422) | 응답 | 재전송 안 함. 펌웨어 버그로 보고 로그 | 설정 오류 모양. 시리얼 로그 |
 | 서버 바쁨·내부 오류 (409, 429, 5xx) | 응답 | 재전송 | 늦으면 빨강 |
 | 응답 잃음(서버는 처리함) | 시간 초과 | 같은 `seq`로 재전송. 서버가 중복으로 거른다 | 없음 |
 | 누름이 너무 오래됨 | `age_ms` > `max_press_age_ms` | 버림 | 빨강 3번. 교관이 대신 누른다 |
 | 누름 큐 넘침 | 큐 길이 | 가장 새 누름 버림 | 빨강 3번 |
-| 버튼이 끼어 계속 눌림 | `hold_cap_ms` 도달 | 한 번만 보내고 뗄 때까지 무시 | 흰색이 계속 켜짐 |
+| 버튼이 끼어 계속 눌림 | `max_hold_ms` 도달 | 한 번만 보내고 뗄 때까지 무시 | 흰색이 계속 켜짐 |
 | 배터리 부족 | `battery_pct` ≤ `battery_low_pct` | 그대로 동작 | 주황. 교관 화면 배터리 |
 | 배터리 위험 | ≤ `battery_critical_pct` | 깊은 잠 | 보라 후 꺼짐 |
-| 갑작스런 재부팅(전압 강하) | 리셋 사유 | `boot`가 올라 새 `seq`로 시작. 다음 heartbeat에 리셋 사유 로그 | 교관 화면 "재부팅됨"(요청 3) |
+| 갑작스런 재부팅(전압 강하) | 리셋 사유 | `boot`가 올라 새 `seq`로 시작. 다음 heartbeat에 리셋 사유 로그 | 교관 화면 "재부팅됨"(heartbeat `boot`) |
 | 깊은 잠에서 깬 첫 누름 | 깨어난 이유 | 접속 후 보냄. `age_ms`가 크게 나감 | 1~3초 늦음. 너무 늦으면 버림 |
 
 - 시리얼 로그는 한 줄에 하나, `t_ms 상태 사건 값` 꼴로 남긴다. USB를 꽂으면 언제든 읽을 수 있다.
@@ -495,12 +498,12 @@ L2·L4가 없어도 L3를 시험할 수 있고, 반대로 버튼 없이 L2·L4·
 | # | 항목 | 기준 | 시험 |
 | --- | --- | --- | --- |
 | B1 | 지연(대기 상태) | 뗌 → 서버 도착 p95 ≤ 150 ms, 최대 ≤ 300 ms (100회). 전체 목표 `buttons.max_latency_ms`(500 ms)에서 서버·폰 몫을 남긴다 | 8.3 슬로모션 |
-| B2 | 왕복 | 뗌 → 응답 p95 ≤ 250 ms (100회) | 8.3 시리얼 로그 |
+| B2 | 왕복 | 뗌 → 응답 p95 ≤ 250 ms (100회). 서버 쪽에서는 다음 요청의 `prev_rtt_ms`로도 본다 | 8.3 시리얼 로그, 서버 기록 |
 | B3 | 깊은 잠 뒤 첫 누름 | 서버 도착 ≤ 3 s, `age_ms`가 실제와 ±100 ms 안 | 8.3 슬로모션 |
 | B4 | 중복 없음 | 응답 끊김 30%에서 200회 → 서버가 새 누름으로 처리한 수 정확히 200, 잃음 0 | 8.1 `--drop-response` |
 | B5 | 재부팅 뒤 | 전원을 껐다 켠 직후 첫 누름이 새 누름으로 처리됨(옛 `seq`와 겹쳐도) | 8.1 |
 | B6 | 연타 | 0.1초 간격 10회 → 10개가 `seq` 순서대로 서버 도착, 잃음 0 | 8.1 |
-| B7 | 끼임 | 10초 눌러 둠 → 정확히 1번 전송, `held_ms` = `hold_cap_ms` | 8.1 |
+| B7 | 끼임 | 10초 눌러 둠 → 정확히 1번 전송, `held_ms` = `max_hold_ms` | 8.1 |
 | B8 | 재접속 | 공유기가 다시 켜진 뒤 15 s 안에 heartbeat 재개 | 8.3 |
 | B9 | 대기 전류 | modem sleep 평균 ≤ 30 mA, 깊은 잠 ≤ 100 µA (보드 전체) | 멀티미터 |
 | B10 | 사용 시간 | 1000 mAh 완충 → 대기 + 30초 heartbeat + 분당 1회 누름으로 ≥ 24시간 | heartbeat 기록 |
@@ -520,7 +523,7 @@ L2·L4가 없어도 L3를 시험할 수 있고, 반대로 버튼 없이 L2·L4·
 | U5 | Web Serial로 올리는 페이지 | 저장소에 정적 페이지로 둘지. Python이 되면 필요 없다 | U4 뒤 |
 | U6 | 휴대폰으로 설정(버튼이 자체 Wi‑Fi를 열고 설정 페이지) | 처음에는 USB 시리얼만. 학교마다 공유기를 바꾸게 되면 추가 | 시연 뒤 |
 | U7 | 서버 주소 | DHCP 예약 IP. mDNS(`firedrill.local`)는 노트북 쪽 설정이 늘어 보류 | L2와 함께 |
-| U8 | 누르고 있기 판정 위치 | I5는 `held_ms`를 쓰자고 하고, I7 표는 손잡이·수도를 설정 시간 고정(`HoldSeconds`)으로 적었다. L3는 어느 쪽이든 같게 보낸다 | L4·L5 명세 정리 때 |
+| U8 | 누르고 있기 판정 위치 | **정함(INTERFACES v1)**: `held_ms`를 판정에 쓴다. L5가 수도·손잡이 최소 누름(`interact.button_handle_min_hold_s` 등)과 비교한다. 그래서 `held_ms`는 실제 누른 시간을 정확히 보내야 한다(B7) | 끝남 |
 | U9 | 케이스 | 정션박스 가공 vs 3D 출력 | 부품 받은 뒤 |
 | U10 | 부저 | 넣지 않는다. 밤 연출 중 LED가 안 보인다는 의견이 나오면 추가 | 첫 리허설 뒤 |
 | U11 | 버튼 수와 대상 | 7~9개 + 여분. 시나리오가 정해지면 확정 | L1 시나리오 뒤 |
@@ -528,20 +531,22 @@ L2·L4가 없어도 L3를 시험할 수 있고, 반대로 버튼 없이 L2·L4·
 
 ## 11. 인터페이스 변경 요청
 
-INTERFACES.md의 I5를 다음처럼 바꾸거나 분명히 하자고 요청한다.
+초안(v0.1)의 요청 1~8과 U8은 **INTERFACES v1(커밋 02c9e6e)에 모두 반영됐다.** 이 문서는 v1의 이름과 모양을 따른다.
 
-| # | 대상 | 요청 | 이유 | 꼭 필요한가 |
-| --- | --- | --- | --- | --- |
-| 1 | I5 press 본문, 중복 판정 | 본문에 `boot`(정수, 켜질 때마다 1 오름)를 더한다. 서버의 중복 판정 키를 `(button_id, seq)`에서 `(button_id, boot, seq)`로 바꾼다 | `seq`는 "켜진 뒤" 번호라 전원을 껐다 켜면 1부터 다시 시작한다. 지금 규칙이면 재부팅 뒤 누름이 옛 누름의 중복으로 버려진다. 대안(`seq`를 NVS에 저장해 재부팅에도 이어 가기)은 누를 때마다 플래시에 써야 하고 깊은 잠·전원 차단 순간에 어긋날 수 있다 | **필수** |
-| 2 | I5 press 본문 | 선택 칸 `age_ms`(뗀 순간부터 이 시도를 보낸 순간까지)를 더한다. 서버 설정 `buttons.max_press_age_ms`를 두고, 넘으면 `accepted: true, routed: false`로 넘기지 않는다 | 재전송·깨어남으로 늦은 누름을 서버도 걸러 낼 수 있다(I6의 "늦은 조작은 반영하지 않는다"와 같은 생각). 버튼 시계 없이 지연을 잴 수 있다 | 권함 |
-| 3 | I5 heartbeat 본문 | 선택 칸 `boot`, `uptime_s`를 더한다 | 교관 화면이 "버튼이 재부팅됨(배터리 접촉 불량 등)"을 알 수 있다 | 권함 |
-| 4 | I5 heartbeat 응답 | `{ok}`에 선택 칸 `heartbeat_s`(서버 설정값), `stay_awake`(그 버튼이 짝 지어진 맵에 진행 중인 run이 있으면 true)를 더한다 | `buttons.heartbeat_s`를 서버 한 곳에서 바꾼다(펌웨어를 다시 올리지 않음, 3.7). 훈련 중에는 버튼이 깊은 잠에 들지 않아 첫 누름이 늦지 않다 | 권함 |
-| 5 | 공통 규칙: 인증 | `BUTTON_TOKENS` 형식을 `DEVICE_TOKENS`와 같은 `button_id:token,...`로 적는다. 서버는 토큰이 **경로의 `button_id`의 것인지** 확인하고, 아니면 401 `bad_token`. `BUTTON_TOKENS`에 없는 버튼도 401 | 다른 버튼의 토큰으로 보내는 것을 막는다. 버튼은 401을 "설정 오류, 재전송 안 함"으로 처리한다(5.1) | 권함 |
-| 6 | I5 지연 목표 | "누름 → 폰 반영"의 시작점을 "뗀 순간(누르고 있는 시간이 `hold_cap_ms`를 넘으면 그 순간)"으로 적는다 | 버튼은 `held_ms`를 알아야 해서 뗄 때 보낸다. 시작점을 "누른 순간"으로 두면 오래 누르는 손잡이 확인은 목표를 지킬 수 없다 | 권함 |
-| 7 | I5 press 응답 | 선택 칸 `reason`(`no_pair`, `no_run`, `debounce`, `stale`)을 `routed: false`일 때 붙인다 | 버튼은 쓰지 않지만 시리얼 로그와 가짜 서버·교관 화면의 원인 표시가 같아진다 | 있으면 좋음 |
-| 8 | 설정 키 표 | 새 키 `buttons.max_press_age_ms`(서버, 요청 2)를 더한다. 버튼 쪽 키(`button.*`)는 펌웨어 기본값 파일에 두며 INTERFACES 표에는 넣지 않는다 | 계층 안 수치는 계층 명세에 둔다 | 요청 2와 함께 |
+| 초안 요청 | v1 반영 |
+| --- | --- |
+| 1 `boot`, 중복 키 `(button_id, boot, seq)` | I5 |
+| 2 `age_ms`, `buttons.max_press_age_ms` | I5 (`reason: too_old`) |
+| 3 heartbeat `boot`, `uptime_s` | I5 |
+| 4 heartbeat 응답 `heartbeat_s`, `stay_awake` | I5 |
+| 5 `BUTTON_TOKENS`(`btn_id:token,...`), 401 `bad_token` | 공통 규칙 |
+| 6 지연 시작점 = 뗀 순간(또는 상한 도달) | I5 |
+| 7 `routed: false`의 `reason` | I5 (값 이름은 v1: `unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`) |
+| 8 설정 키 | 설정 키 표 (`buttons.max_press_age_ms`, 펌웨어 키 `button.max_hold_ms`) |
 
-L3가 고정 값으로 따르는 I5 내용(바꾸지 않음): HTTP 직접 전송, 두 끝점의 경로, `X-Button-Token` 헤더, `seq`·`held_ms`·`battery_pct`·`fw`·`rssi` 칸, `{accepted, routed}` 응답, `buttons.debounce_s` 연타 판정은 서버가 함.
+v1에서 더해진 것도 따른다: press 응답의 `press_id`, press 본문의 `prev_rtt_ms`(L2 요청).
+
+**남은 차이: 없음.** 펌웨어 안 수치(`button.*`, 5.4)는 L3 안에만 두고, INTERFACES 표에는 `button.max_hold_ms`만 올린다.
 
 ## 참고 자료
 

@@ -1,8 +1,9 @@
-# 계층 사이 인터페이스 (확정안 v1)
+# 계층 사이 인터페이스 (확정안 v1.1)
 
 계층 L1~L6은 이 문서의 경계로만 맞닿는다. 이 문서와 계층 명세서가 다르면 **이 문서가 맞다**.
 
 - **12/11 초안 → 확정안 v1**: 계층 명세서 6개의 "인터페이스 변경 요청" 64건을 모아 정했다. 요청마다 어떻게 처리했는지는 맨 끝 "요청 처리 결과"에 있다.
+- **12/12 v1.1**: 계층 명세서를 v1에 맞춘 뒤 L2·L5·L6에 남은 작은 차이 13건을 정했다. 맨 끝 "v1.1에서 정한 것"에 있다.
 - **사람 승인 전**이다. 승인되면 계약 파일(`contracts/schemas/`, `Core/Contracts/`, `Runtime/Contracts/`, `server/app/schemas.py`)로 옮기고, 이 문서는 그 파일들의 설명이 된다.
 - "있음"은 지금 저장소 코드에 있는 것이고, "새로"는 만들 것이다.
 - 수치는 코드에 쓰지 않는다. 설정 키 이름만 적고, 키 목록은 맨 끝 표에 있다.
@@ -55,7 +56,7 @@
   - `/static/*`은 토큰 없이 내준다. 데이터가 없기 때문이다.
 - **오류**:
   - 형식은 기존 `ErrorResponse {error: {code, message}}`다.
-  - `ErrorBody.code`에 `map_busy`, `map_invalid`, `too_large`, `unknown_button`, `unknown_target`, `run_not_cancellable`을 더한다.
+  - `ErrorBody.code`에 `map_busy`, `map_invalid`, `too_large`, `unknown_button`, `unknown_target`, `run_not_cancellable`, `run_not_active`를 더한다.
 - **스키마 버전**: 모든 JSON에 `schema_version`을 둔다. 칸을 바꾸면 올린다.
 - **기존 PC 데모와 함께 산다**: 새 칸은 될 수 있는 대로 **선택 칸**으로 둔다. 기존 표준 로그 3종과 PC 데모 요청(v1)은 그대로 통과해야 한다.
 
@@ -136,7 +137,8 @@
 - **code 목록 (v1)**:
   - 기존 검사: `edge_same_zone`, `edge_side_missing`, `no_exit`, `anchor_near_door`
   - 새 검사: `zone_unreachable`, `no_exit_path`, `edge_far_from_zones`, `zone_overlap`, `zone_type_unknown`, `door_handle_missing`, `baseline_short`, `spawn_outside`
-  - 묶음 검사: `bundle_floor_mismatch`, `file_missing`
+  - 묶음 검사: `bundle_floor_mismatch`, `file_missing`, `file_unlisted`(목록에 없는 파일이 올라옴)
+  - 스키마 위반: `schema_invalid` (`path`에 위반 위치)
 - **검사 순서 (L2)**: 스키마 → `ref_floor_map` 함수들 → 묶음과 사진 → 같은 층인지.
 
 ## I4 맵 목록·내려받기 (L2 → L1, L4, L6)
@@ -179,7 +181,7 @@
   - 서버는 `age_ms`가 `buttons.max_press_age_ms`를 넘은 누름을 넘기지 않는다(`reason: too_old`).
 - **`prev_rtt_ms`**: 직전 요청을 보내고 응답을 받기까지 걸린 시간이다. 지연 측정에만 쓴다.
 - **연타**: 같은 버튼에서 마지막으로 **넘긴** 누름부터 `buttons.debounce_s` 안에 다시 오면 받기만 하고 넘기지 않는다(`reason: debounced`).
-- **`routed: false`의 `reason`**: `unpaired`(짝 없음), `no_active_run`(진행 중 run 없음), `debounced`, `device_offline`(run은 있는데 폰 연결 끊김), `too_old`.
+- **`routed: false`의 `reason`**: `unpaired`(짝 없음), `no_active_run`(진행 중 run 없음), `debounced`, `device_offline`(run은 있는데 폰 연결 끊김), `too_old`, `ambiguous`(한 버튼이 두 맵에 묶였고 두 맵 모두 훈련 중이라 보낼 곳을 못 고름).
 - **heartbeat**:
   - 응답의 `heartbeat_s`와 `stay_awake`로 서버가 버튼 동작을 바꾼다. 펌웨어를 다시 올릴 필요가 없다.
   - `stay_awake`를 언제 true로 할지는 서버가 정한다(L2). 훈련 중에는 버튼이 깊은 잠에 들지 않게 한다.
@@ -201,6 +203,7 @@
   "result": "applied" | "ignored" | "rejected", "reason": "...", "t": 12.3 | null }
 ```
 
+- **서버가 ack를 받은 시각**은 `ack_received_at`으로 남긴다(I11 `/staff/buttons`, I10 `button_log`).
 - **보낼 곳**: 버튼 짝 표로 `(floor_map_id, target_id)`를 찾는다. 그 맵에서 진행 중인 run의 기기로만 보낸다. 한 맵에는 진행 중인 run이 하나뿐이다(I12).
 - **`held_s`**: 버튼이면 `held_ms / 1000`이고, 대신 누르기면 `null`이다. `null`은 "누르고 있기 조건을 이미 채웠다"는 뜻이다(I7).
 - **ack**:
@@ -279,7 +282,8 @@ readonly struct Intent {
 ## I9 평가 결과 (L5 → L4 → L2)
 
 - 있는 `evaluation_result.schema.json`과 `POST /runs/{rid}/finish`를 그대로 쓴다.
-- **정본은 폰의 결과다.** 서버는 받은 이벤트로 `ref_eval.py`를 다시 돌려 `server_check: {status: match | mismatch | missing_events | error, diff}`를 run에 붙인다.
+- **정본은 폰의 결과다.** 서버는 받은 이벤트로 `ref_eval.py`를 다시 돌려 `server_check: {status: match | mismatch | missing_events | error | pending, diff}`를 run에 붙인다.
+  - `pending`은 재계산이 아직 안 끝난 것이다. 평가(finish)가 없는 run은 `server_check`가 `null`이다.
   - finish 응답은 이 재계산을 기다리지 않는다.
 - 레포트 문장(`POST /runs/{rid}/report`, LLM)은 그대로 둔다. LLM은 문장만 쓰고 점수는 만들지 않는다.
 - **평가 규칙 변화 (D2)**: door_check만 바뀐다. `checkable: false`인 DOOR_OPEN을 빼고 센다. `Evaluator.cs`, `ref_eval.py`, `evaluation.json`을 함께 고친다. extinguish는 `mvp_only`라 지금처럼 해당 없음이다(미결정 X2).
@@ -290,10 +294,12 @@ readonly struct Intent {
 | --- | --- |
 | `GET /reports?participant=&floor_map_id=&from=&to=` | `{server_time, reports: [...]}` |
 | `GET /reports/{run_id}` | 상세 |
-| `GET /reports/summary?participant=&floor_map_id=&basis=latest\|all` | 반 요약 |
+| `GET /reports/summary?participant=&floor_map_id=&from=&to=&basis=latest\|all` | 반 요약 (거르기는 목록과 같음) |
 
 - **`participant` 거르기**: `G-`(학년), `G-C-`(반), `G-C-N`(학생) 세 모양만 받는다. 끝의 `-`가 없으면 `2-1`이 `2-10`~`2-19`반까지 섞이기 때문이다.
-- **목록 항목**: `{run_id, participant_code, floor_map_id, floor_map_version, scenario_id, attempt, started_at, ended_at, outcome, total_pct, grades, staff_input_count, server_check_status}`
+- **목록 항목**: `{run_id, participant_code, floor_map_id, floor_map_version, scenario_id, attempt, started_at, ended_at, outcome, total_pct, grades, staff_input_count, server_check_status, closed_by}`
+  - `server_check_status`는 `server_check.status` 값이고, 평가가 없으면 `null`이다.
+  - `closed_by`는 서버가 닫은 run(`stale`, `replaced`, `staff`)에만 있고, 나머지는 `null`이다.
   - 평가가 없으면 `outcome`, `total_pct`, `grades`는 `null`이다.
   - `cancelled` run은 목록에 넣지 않는다.
 - **상세**: `{server_time, run: {..., abort: {by, reason} | null, closed_by}, evaluation, items_meta, report_text: {..., fallback_used}, path, staff_inputs, button_log, server_check}`
@@ -313,14 +319,15 @@ readonly struct Intent {
 | `GET /staff/devices` | 기기 연결·상태. 항목에 `kind: phone\|web`, `phase`(I12) | 있음, 칸 추가 |
 | `POST /staff/abort/{device_id}` | 훈련 중단 → 폰에 WS `abort {by: staff, reason: staff_request}` | 있음 |
 | `GET /staff/runs/active` | 맵마다 한 줄. run 없는 맵도 넣음. 최근 조작 `presses[]` | 새로 |
-| `POST /staff/runs/{rid}/close` | 진행 중 run을 강제로 닫아 맵을 풂(`closed_by: staff`) | 새로 |
+| `POST /staff/runs/{rid}/close` | 진행 중 run을 강제로 닫아 맵을 풂(`closed_by: staff`). 폰에는 WS `abort {by: staff, reason: staff_request}`. 응답 `{ok, run_id, closed_by}`. 없는 run 404 `not_found`, 이미 끝난 run 409 `run_not_active` | 새로 |
 | `GET /staff/buttons` | 버튼마다 `pairs[]`(맵별 짝), 마지막 신호·`boot`·배터리, 마지막 press(`routed`, `reason`)와 ack(시각, `result`, `reason`). 신호가 없던 버튼도 넣음 | 새로 |
 | `PUT /maps/{fm}/buttons/{button_id}` `{target_id, label}` | 버튼 짝 정하기·바꾸기 (맵 버전 안 바뀜) | 새로 |
 | `DELETE /maps/{fm}/buttons/{button_id}` | 짝 풀기 | 새로 |
 | `POST /staff/press` `{floor_map_id, target_id}` | 대신 누르기. I5 뒤와 같은 길을 `source: staff`, `held_s: null`로 탐. 응답 `{routed, press_id, reason?}` | 새로 |
-| `GET /staff/ui-config` | 화면 설정 값 `web.*` | 새로 |
+| `GET /staff/ui-config` | 화면 설정 값 `web.*`와 `buttons.ack_timeout_s` | 새로 |
 | `GET /staff`, `GET /staff/reports` | 교관 화면, 레포트 뷰어 페이지 (L6) | 있음 / 새로 |
 
+- **기기 `kind`**: `DEVICE_TOKENS` 항목 끝에 선택 부분 `:web`을 붙이면 `web`, 없으면 `phone`이다(예 `staff_pc:tok123:web`).
 - **버튼 짝 표**: `(floor_map_id, button_id) → target_id`다. 한 버튼은 한 맵에서 한 대상에만 묶인다. 한 대상에는 버튼을 여러 개 묶어도 된다.
 - **대신 누르기**: 그 맵 버전에 있는 대상(`o_`, 손잡이가 있는 `e_`)이면 짝이 없어도 된다. 버튼이 죽은 경우를 위해서다.
 - **설치 확인(흐름 3a)**: 교관 화면에서 버튼을 눌러 "방금 눌림"이 뜨는지 본다. 진행 중인 run이 없으면 `routed: false`라 폰에는 가지 않는다.
@@ -368,17 +375,26 @@ readonly struct Intent {
 ```
 RunContext { run_id, attempt, floor_map_id, floor_map_version, scenario_id, checkable_edges[] }
 
+readonly struct LifecycleResult { bool Ok; string Reason; }   // 실패 이유: map_invalid, scenario_missing, not_prepared, wrong_state
+readonly struct IntentResult { bool Applied; string Reason; float? T; }   // Applied=false → I6 ack rejected
+
 interface ITrainingLifecycle {
-  void Prepare(IFloorMapSource map, RunContext ctx);  // 맵·시나리오 준비 (장면 안 다시 읽음)
-  void Begin();                 // 브리핑 확인 후: RUN_START → PreFire
+  LifecycleResult Prepare(IFloorMapSource map, RunContext ctx);  // 맵·시나리오 준비 (장면 안 다시 읽음)
+  LifecycleResult Begin();      // 브리핑 확인 후: RUN_START → PreFire
   void ResetForNextRun();       // 다음 학생: 엔진·기물·NPC·연기를 처음 상태로
-  event Action<Intent, IntentResult> IntentHandled;   // applied / rejected + reason → I6 ack
+  void RequestPause(PauseReason reason);   // L4가 거는 일시정지 (AbortConfirm)
+  void ReleasePause(PauseReason reason);   // 취소하면 이어 감
+  bool NetworkConnected { set; }           // L4가 서버 연결 상태를 알려 줌 → network.lost_abort_s 판단
+  event Action<Intent, IntentResult> IntentHandled;   // → I6 ack
   event Action<Outcome, EvaluationResult> RunEnded;   // → I9 전송, 끝 화면
   FlowState State; bool InputEnabled; PauseReason? Pause;
-  IReadOnlyList<string> HeldKinds; bool TowelEquipped;   // 분사 키, already_done 판단
+  IReadOnlyList<string> HeldKinds; bool TowelEquipped;   // 분사 키 판단
 }
 enum PauseReason { ..., AbortConfirm, TrackingHold }
 ```
+
+- **`IntentResult.Reason` (rejected 이유, L5가 고정)**: `not_training`, `paused`, `duplicate`, `unknown_target`, `wrong_target`, `already_done`, `no_towel`, `hold_too_short`, `too_far`, `extinguisher_empty`. I6 ack의 `ignored` 이유(L4가 엔진에 넣지 않은 경우)와는 따로 센다.
+- `TrackingHold`는 L5가 `ISpaceProvider.Ready`를 보고 스스로 건다. `AbortConfirm`만 L4가 `RequestPause`로 건다.
 
 - **`IFloorMapSource`**(있음): 그래프와 묶음에서 고른 시나리오를 그대로 준다. 템플릿과 합치는 `FloorMapScenario`는 폰에서 쓰지 않는다.
 - **`checkable_edges`**: L4가 I4의 `buttons`에서 손잡이 버튼(`target_id`가 `e_`)이 있는 문을 골라 넣는다.
@@ -386,7 +402,7 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 - **흐름 상태**:
   - Tutorial은 쓰지 않는다. 브리핑은 L4 화면이고, 확인하면 `Begin()`이 불린다.
   - 끝나면 `RunEnded`가 오고, L4가 끝 화면 → 메뉴로 간다.
-- **중단 확인**: 학생이 볼륨 − 길게를 누르면 L4가 `Pause = AbortConfirm`을 건다. 확인하면 `Abort` 의도를 넣고, 취소하면 이어 간다.
+- **중단 확인**: 학생이 볼륨 − 길게를 누르면 L4가 `RequestPause(AbortConfirm)`을 부른다. 확인하면 `Abort` 의도를 넣고, 취소하면 `ReleasePause(AbortConfirm)`으로 이어 간다.
 
 ---
 
@@ -504,3 +520,23 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | L6 R12 요약 `basis`, `graded_n`, `na_n` | 채택 | I10 |
 | L6 R13 `server_time` | 채택 | 공통 규칙 |
 | L6 Q 대신 누르기를 짝 있는 대상만? | 짝 없어도 됨 | I11 |
+
+## v1.1에서 정한 것 (12/12)
+
+계층 명세서를 v1에 맞춘 뒤 11절에 남은 차이다.
+
+| 출처 | 차이 | 정한 것 | 반영 위치 |
+| --- | --- | --- | --- |
+| L2 | 스키마 위반·목록에 없는 업로드 파일의 code가 없음 | `schema_invalid`, `file_unlisted` | I3 |
+| L2 | 한 버튼이 두 맵에 묶였고 두 맵 모두 훈련 중 | `reason: ambiguous` | I5 |
+| L2 | 기기 `kind`를 어디서 정하나 | `DEVICE_TOKENS` 항목 끝 `:web` | I11 |
+| L5 1 | L4가 `AbortConfirm`을 걸고 풀 방법 | `RequestPause`, `ReleasePause` | I14 |
+| L5 2 | `Prepare`·`Begin` 실패 알림 | `LifecycleResult {Ok, Reason}` | I14 |
+| L5 3 | `IntentResult` 모양 | `{Applied, Reason, T}`, rejected 이유 10개 | I14 |
+| L5 4 | 서버 연결 상태를 L5가 어디서 받나 | `NetworkConnected` (L4가 설정) | I14 |
+| L6 N1 | 서버가 ack를 받은 시각의 칸 이름 | `ack_received_at` | I6 |
+| L6 N2 | 비교하지 않은 run의 `server_check_status` | 재계산 중 `pending`, 평가 없음 `null` | I9, I10 |
+| L6 N3 | close의 응답과 오류 | `{ok, run_id, closed_by}`, 404 `not_found`, 409 `run_not_active` | I11, 공통 규칙 |
+| L6 N4 | 요약 요청의 `from`·`to` | 목록과 같은 거르기 | I10 |
+| L6 N5 | ui-config에 `buttons.ack_timeout_s` | 넣음 | I11 |
+| L6 N6 | 목록에 `closed_by` 없음 | 넣음 | I10 |

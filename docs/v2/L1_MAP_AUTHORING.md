@@ -16,7 +16,7 @@
 | 구역 모서리를 폰으로 하나씩 찍음. 방이 삼각형 두 개로 찍힘 | 구역 윤곽은 스캔에서 온다. 사람은 이름과 종류만 붙인다 |
 | 문의 앞뒤 구역을 찍은 직후에만 고를 수 있음 | 변환기가 기하로 정한다(5.3). 편집기에서는 언제든 고친다 |
 | 문을 찍으려다 같은 자리에 통로가 하나 더 들어감 | 변환기가 같은 자리의 문·통로를 하나로 합친다 |
-| 출구 구역과 그리로 가는 문이 3m 떨어져도 검사가 못 잡음 | 문틀이 양쪽 구역에 닿는지 검사하는 규칙을 요청한다(11절 R2) |
+| 출구 구역과 그리로 가는 문이 3m 떨어져도 검사가 못 잡음 | 서버 검사 `edge_far_from_zones`가 잡는다(INTERFACES I3) |
 | 저장 실패 문구가 영어 JSON 경로 | 서버 검사 결과를 한국어 문장으로 보이고, 맵 위의 그 자리를 표시한다 |
 
 ### 1.2 범위
@@ -49,7 +49,7 @@
 | I3 맵 올리기·검사 | **만든다** (요청) / **받는다** (응답 `issues`) | `POST /maps/validate`, `POST /maps` |
 | I4 맵 목록·내려받기 | **받는다** (선택) | 올린 맵을 다시 열어 고칠 때만 쓴다(4.10) |
 
-새로 필요한 서버 길 3개(`POST /maps/draft`, `GET /maps/authoring-kit`, `GET /maps/editor`)는 11절 R4에 요청한다. 서버 쪽 경로 등록은 L2가, 그 안의 변환 코드와 정적 페이지는 L1이 만든다.
+서버 길 `POST /maps/draft`, `GET /maps/authoring-kit`, `GET /maps/editor`는 INTERFACES I3에 있다. 서버 쪽 경로 등록은 L2가, 그 안의 변환 코드와 정적 페이지는 L1이 만든다.
 
 ## 3. 구성 요소
 
@@ -153,7 +153,7 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 
 | 조건 | 처리 |
 | --- | --- |
-| A·B 거리 < `anchors.min_baseline_m` | 고르지 못하게 막는다. "A와 B가 너무 가깝습니다(최소 ○m)" |
+| A·B 거리 < `alignment.min_baseline_m` | 고르지 못하게 막는다. "A와 B가 너무 가깝습니다(최소 ○m)" |
 | A·B 바닥 높이 차 > `editor.anchor_level_tol_m` | 막는다. "A와 B의 바닥 높이가 다릅니다". 같은 높이의 바닥에서 다시 고른다 |
 | 모서리 각이 `editor.corner_angle_min_deg`~`max_deg` 밖 | 고를 수는 있다. "현장에서 짚기 어려운 모서리" 주의를 띄운다 |
 | A·B 가까이에 문틀이 있음 | 서버 검사의 주의(`anchor_near_door`)로 보인다. 그 문은 정렬 확인용으로 쓸 수 없다 |
@@ -212,13 +212,13 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 
 시나리오는 맵의 구역·문·기물 ID를 가리킨다(I3). 그래서 맵과 같이 편집하고 같이 올린다.
 
-- 새 시나리오는 **템플릿**에서 시작한다. 템플릿은 폰과 같은 `Config/scenario.json`이고 `GET /maps/authoring-kit`로 받는다(11절 R4).
-- 장소가 아닌 값(시각, 단서, 대화 노드, NPC 이름·성격·행동, 제한 시간)은 템플릿 값이 기본이다. 장소 값은 이 맵에서 고른다. 기본값 규칙은 지금 폰의 `Core/FloorMap/FloorMapScenario.cs`와 같다.
+- 새 시나리오는 **템플릿**에서 시작한다. 템플릿은 폰과 같은 `Config/scenario.json`이고 `GET /maps/authoring-kit`로 받는다(INTERFACES I3).
+- 장소가 아닌 값(시각, 단서, 대화 노드, NPC 이름·성격·행동, 제한 시간)은 템플릿 값이 기본이다. 장소 값은 이 맵에서 고른다. 기본값 규칙은 지금 폰의 `Core/FloorMap/FloorMapScenario.cs`와 같다(단 `tutorial`은 뺀다). 폰은 이 클래스를 더 쓰지 않고 묶음의 시나리오를 그대로 쓴다(INTERFACES I14).
 
 | 시나리오 칸 | 편집기에서 |
 | --- | --- |
 | `id` | `s_` + 사람이 쓴 영문 이름. 묶음 안에서 겹치지 않게 |
-| 표시 이름 | 한국어 이름(11절 R3의 `title`) |
+| 표시 이름 | 한국어 이름(시나리오 선택 칸 `title`, INTERFACES I3) |
 | `building_id` | 맵의 `building_id` |
 | `player_spawn`, `retry_spawn` | 탭 ④의 출발점 |
 | `fire.origin_zone`, `fire_at_s`, `retry_fire_at_s` | 불 구역은 탭 ④, 시각은 템플릿 값을 고칠 수 있음 |
@@ -226,32 +226,33 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 | `door_events` | 문을 고르고 시각·동작(`burst_open`, `open`, `close`)을 넣는다. 템플릿의 발화 구역 문 사건은 이 맵 발화 구역의 모든 문에 같은 시각으로 미리 채운다 |
 | `blocked_edges` | 맵에서 막을 문·통로를 고른다 |
 | `cues`, `timeout_s` | 템플릿 값을 고칠 수 있음 |
+| `lighting` (선택) | 낮·밤(`mode`)과 `camera_brightness`. 비우면 폰 설정 `night.*`를 쓴다(INTERFACES I3) |
 | `npcs[]` | 탭 ④에서 놓은 NPC. 이름·성격·처음 행동은 템플릿 값. `go_elevator`면 `elevator_button` 기물이 있어야 한다(서버 검사) |
-| `tutorial` | 심부름 기물 = 고른 `document` 기물, 돌아올 구역 = 출발 구역. 노드와 제한 시간은 템플릿 |
+| `tutorial` | 넣지 않는다. 폰 흐름은 Tutorial을 쓰지 않는다(INTERFACES I14) |
 | `tuning_targets` | 넣지 않는다(템플릿 장소 이름이라 옮길 수 없음) |
 
-- 불·NPC 위치가 맵(`floor_map.fire`, `floor_map.npcs`)과 시나리오 양쪽에 있다. 시나리오가 여럿이면 맞출 수 없다. 결정 전까지 **편집기는 시나리오를 하나만 만든다**(11절 R3).
+- 불·NPC 위치가 맵(`floor_map.fire`, `floor_map.npcs`)과 시나리오 양쪽에 있다. v1 묶음의 시나리오는 **정확히 1개**다(INTERFACES I3, 미결정 X1). 편집기는 시나리오를 하나만 만들고, 맵의 불·NPC 위치를 그 시나리오와 같게 쓴다.
 
 ### 4.9 검사·올리기 (탭 ⑥)
 
 **검사**
 - A·B가 정해진 뒤에는 편집할 때마다 `editor.validate_debounce_ms`가 지나면 묶음 전체를 `POST /maps/validate`로 보낸다.
-- 받은 `issues[]`를 문제 목록과 맵에 보인다. `message_ko`를 그대로 보이고, `path`와 `code`는 "자세히"를 눌러야 보인다.
+- 받은 `issues[]`(`{path, code, level, message_ko, target}`, code 목록은 INTERFACES I3)를 문제 목록과 맵에 보인다. `message_ko`를 그대로 보이고, `path`와 `code`는 "자세히"를 눌러야 보인다.
 - 맵 표시는 `target`(`z_`/`e_`/`o_` ID)으로 찾는다. `target`이 없으면 `path`의 배열 위치(`$.edges[3]`)로 그 항목을 찾는다. 둘 다 없으면 목록에만 보인다.
-- 오류(`level: error`)는 빨강, 주의(`level: warn`)는 노랑이다(11절 R2).
+- 오류(`level: error`)는 빨강, 주의(`level: warn`)는 노랑이다(INTERFACES I3).
 - 검사 규칙은 편집기에 없다. 편집기가 막는 것은 입력 모양(빈 칸, A·B 조건, 구역 밖 배치)뿐이다.
 
 **올리기**
 1. 오류가 0개이고 서버가 연결돼 있을 때만 "서버에 올리기"가 켜진다.
-2. 올리기 직전에 `GET /maps`로 그 층의 최신 버전을 본다. 편집을 시작한 버전보다 새 버전이 있으면 "다른 곳에서 v○가 올라왔습니다. 그래도 새 버전으로 올릴까요?"를 묻는다.
+2. 올리기 직전에 `GET /maps`(응답 `{server_time, maps[]}`)로 그 층의 `latest_version`을 본다. 편집을 시작한 버전보다 새 버전이 있으면 "다른 곳에서 v○가 올라왔습니다. 그래도 새 버전으로 올릴까요?"를 묻는다.
 3. `POST /maps`(multipart: `bundle` JSON + 안내 사진)로 보낸다.
 4. 성공하면 "fm_… v○로 올렸습니다"를 띄우고 그 버전을 편집 시작 버전으로 삼는다.
-5. 422이면 받은 `issues`를 검사 때와 같이 보인다.
+5. 422 `map_invalid`이면 받은 `issues[]`를 검사 때와 같이 보인다. 413 `too_large`이면 "묶음이나 사진이 너무 큽니다"를 띄운다.
 
 ### 4.10 올린 맵 다시 고치기
 
-- "서버의 맵 열기" → `GET /maps` 목록 → `GET /maps/{fm}/versions/latest`.
-- 묶음에 편집 상태(`editor_state`, 11절 R5)가 있으면 스캔 좌표 초안과 A·B 모서리까지 되살린다. A·B를 다시 고를 수 있다.
+- "서버의 맵 열기" → `GET /maps` 목록 → (지난 버전을 고를 때 `GET /maps/{fm}/versions`) → `GET /maps/{fm}/versions/{v}`(`latest` 허용). 안내 사진은 `GET /maps/{fm}/versions/{v}/files/{name}`으로 받는다. L1은 I4를 받는 쪽이다(INTERFACES I4).
+- 묶음에 편집 상태(`editor_state`, INTERFACES I3·I4)가 있으면 스캔 좌표 초안과 A·B 모서리까지 되살린다. A·B를 다시 고를 수 있다.
 - 없으면(편집기 밖에서 만든 묶음, 예: `floor_map.demo_3f.json`) 건물 좌표를 그대로 "스캔 좌표"로 보고 연다. A는 원점, B는 `[0, 0, baseline_m]` 모서리로 둔다. 벽선이 없어서 A·B는 바꿀 수 없다.
 
 ### 4.11 편집기 상태
@@ -285,7 +286,7 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 
 ### 5.2 I2 맵 초안 (`floor_map_draft.schema.json`)
 
-`floor_map`과 같은 모양이다. 다른 점은 INTERFACES I2에 적힌 것과 아래 "더함" 표시 칸이다(더한 칸은 11절 R1 요청).
+`floor_map`과 같은 모양이다. 다른 점은 INTERFACES I2에 적힌 것과 아래 "더함" 표시 칸이다. 더한 칸은 INTERFACES I2 표에 있고, 그 표보다 자세한 칸(예: `corners[]`의 `walls`·`angle_deg`, `source`의 `device`·`os`·`file_sha256`·`story`)은 L1 안에서만 쓰는 선택 칸이다.
 
 ```
 {
@@ -308,7 +309,7 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 | 칸 | 모양 | 설명 |
 | --- | --- | --- |
 | `frame` | `"scan"` | 좌표가 스캔 좌표다. `anchors`가 없다 |
-| 좌표계 | m, y 위 | 스캔 좌표를 **건물 좌표와 같은 손잡이(Unity, 왼손)로 뒤집은 것**이다. RoomPlan(ARKit, 오른손)은 변환기가 z 부호를 바꾼다(11절 R1). 그래서 편집기의 A·B 변환은 회전과 평행 이동만 한다 |
+| 좌표계 | m, y 위 | 스캔 좌표를 **건물 좌표와 같은 손잡이(Unity, 왼손)로 뒤집은 것**이다. RoomPlan(ARKit, 오른손)은 변환기가 z 부호를 바꾼다(INTERFACES I3). 그래서 편집기의 A·B 변환은 회전과 평행 이동만 한다 |
 | `zones[]` | `floor_map` zone + | `id`는 `z_scan_<n>`. `type`에 `unknown` 허용. `name`은 빈 문자열 허용. `polygon`은 위에서 봐서 반시계. 더함: `floor_y`(스캔 좌표 바닥 높이), `scan_ref`(RoomPlan 방 identifier), `label_hint`(RoomPlan section label, 없으면 null) |
 | `edges[]` | `floor_map` edge + | `id`는 `e_scan_<n>`. `type`은 `door`/`opening`(계단은 편집기에서). `to: null` 허용(한 구역에만 닿은 문). `handle`, `side_from_handle`은 null. `door_open`은 문이면 `isOpen`. 더함: `scan_ref`(면 identifier 목록, 합친 문은 둘), `confidence`(`low`/`medium`/`high`) |
 | `walls[]` (더함) | `{id: "w_<n>", a: vec3, b: vec3, height, zones: [z_], scan_ref}` | 바닥 높이의 벽 선분. 편집기가 배경으로 그리고, 자르기·그리기의 붙는 기준으로 쓴다 |
@@ -362,18 +363,19 @@ cos = dz / L,  sin = dx / L
 | --- | --- |
 | `floor_map.floor_map_id` | 처음: `fm_<building_id>_<층>`(편집기가 제안, 사람이 고침). 다시 고칠 때: 연 맵의 ID |
 | `floor_map.version` | 1을 넣는다. 서버가 무시하고 새로 붙인다(I3) |
-| `floor_map.created_at` | 보내는 시각. 서버가 덮어써도 된다(11절 R6) |
-| `floor_map.device` | `"<스캔 기기 모델> via web-editor"`(11절 R6) |
+| `floor_map.created_at` | 보내는 시각. 서버가 저장 시각으로 덮어쓴다(INTERFACES I3) |
+| `floor_map.device` | `"<스캔 기기 모델> via web-editor"`(INTERFACES I3) |
 | `floor_map.anchors` | 5.4 결과 + `photo`(올린 사진 이름), `note` |
 | `floor_map.zones/edges/objects/npcs/fire` | 편집 결과, 건물 좌표. `walls`·`corners`·`hints`·`notes`·`scan_ref`·`floor_y`·`label_hint`·`confidence`는 빼고 보낸다 |
 | `floor_map.checks` | `[]` |
-| `scenarios` | 탭 ⑤ 결과(지금은 1개) |
+| `name` | 목록 표시 이름(예: "본관 3층"). 편집기 상단의 건물·층 이름 |
+| `scenarios` | 탭 ⑤ 결과. v1은 정확히 1개 |
 | `files` | 안내 사진 이름 |
-| `editor_state` (요청 R5) | 스캔 좌표 초안 + A·B 모서리 ID. 서버는 그대로 보관만 한다 |
+| `editor_state` (선택) | 스캔 좌표 초안 + A·B 모서리 ID. 서버는 그대로 보관만 한다 |
 
 ### 5.6 설정 키
 
-모두 서버 `server/app/settings.py`에 둔다(편집기는 숫자를 갖지 않는다). 편집기는 `GET /maps/authoring-kit`로 받는다. 괄호 안은 처음 넣을 값(제안)이다.
+`scan.*`, `editor.*`, `maps.*`는 서버 `server/app/settings.py`, `alignment.*`는 `Config/mobile_runtime.json`에 둔다. 편집기는 숫자를 갖지 않고 모두 `GET /maps/authoring-kit`의 `settings`로 받는다. 괄호 안은 처음 넣을 값(제안)이다.
 
 | 키 | 쓰는 곳 | 뜻 |
 | --- | --- | --- |
@@ -384,8 +386,9 @@ cos = dz / L,  sin = dx / L
 | `scan.zone_gap_m` | 변환기 | 맞닿은 구역으로 보는 거리 (0.30) |
 | `scan.max_file_mb` | 변환기 | 받는 스캔 파일 크기 상한 (50) |
 | `scan.guide_corridor_segment_m` | 안내 문구 | 복도를 나눠 스캔할 길이 (10) |
-| `anchors.min_baseline_m` | 편집기 입력 막기, 서버 검사 | A·B 최소 거리 (1.0, INTERFACES에 있음) |
-| `anchors.min_to_door_m` | 서버 검사(주의) | A·B와 문틀 사이 최소 거리 (1.0, SPEC_MOBILE 4.2) |
+| `alignment.min_baseline_m` | 편집기 입력 막기, 서버 검사 | A·B 최소 거리. `Config/mobile_runtime.json`에 있고 서버도 읽는다 (1.0) |
+| `alignment.min_anchor_to_door_m` | 서버 검사(warn) | A·B와 문틀 사이 최소 거리. `Config/mobile_runtime.json`, 서버도 읽음 (1.0) |
+| `maps.edge_zone_snap_m`, `maps.zone_overlap_m2` | 서버 검사 | `edge_far_from_zones`, `zone_overlap` 기준 (INTERFACES 설정 키) |
 | `editor.anchor_level_tol_m` | 편집기 | A·B 바닥 높이 차 허용 (0.03) |
 | `editor.corner_angle_min_deg`, `editor.corner_angle_max_deg` | 편집기 | 짚기 쉬운 모서리 각 (60, 120) |
 | `editor.default_ceiling_h_m` | 변환기, 편집기 | 천장 높이를 모를 때 (2.4, 지금 `defaultCeilingH`) |
@@ -407,7 +410,7 @@ cos = dz / L,  sin = dx / L
 | 파일 | 어떻게 |
 | --- | --- |
 | `contracts/schemas/floor_map.schema.json` | I3 안의 `floor_map` 모양 그대로 |
-| `contracts/schemas/scenario.schema.json` | I3 안의 `scenarios[]` 모양 그대로(R3의 `title`만 더함) |
+| `contracts/schemas/scenario.schema.json` | I3 안의 `scenarios[]` 모양 그대로(선택 칸 `title`, `lighting`만 더함, INTERFACES I3) |
 | `contracts/tools/ref_floor_map.py` | 서버가 부르는 검사. 편집기는 따로 구현하지 않는다. `polygon_area`, `contains`, `DECIMALS`는 변환기·기준 구현이 가져다 쓴다 |
 | `contracts/examples/floor_map.demo_3f.json` | 편집기 "다시 열기 → 그대로 내보내기" 시험 표본(8절) |
 | `unity/Assets/FireDrill/Core/FloorMap/FloorMapLabels.cs` | 한국어 이름표. 편집기 JS에 같은 말을 둔다 |
@@ -437,9 +440,9 @@ cos = dz / L,  sin = dx / L
 
 | 파일 | 바꿀 점 | 맡는 계층 |
 | --- | --- | --- |
-| `contracts/tools/ref_floor_map.py` | 문제마다 `code`, `level`, `target`을 낸다. 새 검사(R2) | L2 (계약) |
+| `contracts/tools/ref_floor_map.py` | `(path, code, level, message)`를 돌려준다. 새 검사 code는 INTERFACES I3 목록 | L2 (계약) |
 | `server/app/factory.py` | `/maps/validate`, `/maps`, `/maps/draft`, `/maps/authoring-kit`, `/maps/editor` | L2 |
-| `contracts/schemas/scenario.schema.json` | `title` 선택 칸 (R3) | L2·L5 (계약) |
+| `contracts/schemas/scenario.schema.json` | 선택 칸 `title`, `lighting` (INTERFACES I3) | L2·L5 (계약) |
 
 ### 6.4 버릴 것 (맵 제작 용도로는 더 쓰지 않음)
 
@@ -450,7 +453,7 @@ cos = dz / L,  sin = dx / L
 | `unity/Assets/FireDrill/Platform/Mobile/Instructor/FloorMapEditor.cs` | 폰으로 구역 모서리·문틀을 찍던 등록 화면. 12/08에 막힌 곳 |
 | `unity/Assets/FireDrill/Platform/Mobile/Instructor/FloorMapStore.cs` | 폰 안 임시본·교체 저장. 맵 원본은 서버(I3·I4)가 된다 |
 | `mobile_instructor.json`의 `ceilingStep`, `handHeightMin`, `handHeightMax` | 폰 등록 전용 값 |
-| `FloorMapScenario.cs`의 "템플릿 + 맵 → 시나리오" 실행 시 생성 | 시나리오가 묶음에 실려 온다. 규칙은 편집기 기본값으로만 남는다(L4·L5가 정함) |
+| `FloorMapScenario.cs`의 "템플릿 + 맵 → 시나리오" 실행 시 생성 | 시나리오가 묶음에 실려 온다. 폰은 이 클래스를 쓰지 않는다(INTERFACES I14). 규칙은 편집기 기본값으로만 남는다 |
 
 ## 7. 오류 처리
 
@@ -465,10 +468,11 @@ cos = dz / L,  sin = dx / L
 | 문 앞뒤가 같은 구역 | "문 양쪽이 같은 구역입니다. 구역을 나누거나 문을 지우세요" | 맵 위 노랑 표시 |
 | A·B 조건 위반 | 4.4 표 | 고르지 못하게 막음 |
 | 구역 밖에 배치 | "구역 안에만 놓을 수 있습니다" | 놓지 않음 |
-| `unknown` 구역, 손잡이 없는 문이 남음 | 서버 검사 오류로 보임 | 올리기 꺼짐 |
+| `unknown` 구역, 손잡이 없는 문이 남음 | 서버 검사 오류 `zone_type_unknown`, `door_handle_missing`으로 보임 | 올리기 꺼짐 |
 | 검사 요청 실패(서버 끊김) | 상단 "서버 연결 끊김. 편집은 저장됩니다" | 편집 계속, `editor.validate_debounce_ms` 뒤 다시 시도 |
 | 검사 응답이 늦게 옴 | — | 그 사이 편집이 있으면 버리고 다시 검사 |
-| 올리기 422 | 검사 결과와 같이 보임 | 올리지 않음 |
+| 올리기 422 `map_invalid` | 검사 결과와 같이 보임 | 올리지 않음 |
+| 올리기 413 `too_large` | "묶음이나 사진이 너무 큽니다" | 올리지 않음 |
 | 올리기 중 끊김 | "올렸는지 확인하지 못했습니다" | `GET /maps`로 최신 버전을 다시 보고 결과를 알린다. 같은 묶음을 두 번 올려도 버전만 하나 더 생긴다 |
 | 다른 곳에서 새 버전이 올라옴 | 4.9의 확인 질문 | 사람이 고른다 |
 | 사진 크기 초과, jpg·png 아님 | "사진은 jpg·png, ○MB 이하" | 올리지 않음 |
@@ -503,7 +507,7 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 | 시험 | 방법 | 통과 |
 | --- | --- | --- |
 | 변환기 단위 | `uv run --project server python -m pytest server/tests/test_mapdraft.py` | 표본 → 기대 초안과 같음. 초안이 `floor_map_draft.schema` 통과. 같은 입력 두 번 → 같은 출력 |
-| 회귀(12/08) | 같은 pytest | 문·통로 합쳐짐, `door_one_side` 알림 2개, 떨어진 출구는 R2 검사 뒤 `edge_far_from_zones` |
+| 회귀(12/08) | 같은 pytest | 문·통로 합쳐짐, `door_one_side` 알림 2개, 떨어진 출구는 서버 검사의 `edge_far_from_zones`(INTERFACES I3) |
 | 손잡이 방향 | 실제 표본에서 비대칭 공간(예: 출발 교실의 앞문이 오른쪽)을 사람이 확인 | 편집기 평면이 실제와 거울상이 아님 |
 | 좌표 변환 | `server/tests/test_to_building.py`와 `map_editor/test.html` | 두 결과가 `editor.coord_decimals` 자리까지 같음. B = `[0, 0, L]`. 모든 구역 면적 > 0 |
 | 데모 맵 다시 열기 | 편집기로 `floor_map.demo_3f.json` + `Config/scenario.json` 묶음을 열고 바로 내보냄 | `version`, `created_at`, `device` 말고 같음. `ref_floor_map.to_zone_graph` 결과가 `Config/zone_graph.json`과 같음 |
@@ -527,24 +531,28 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 
 | # | 내용 | 권하는 쪽 / 정할 때 |
 | --- | --- | --- |
-| U1 | 스캔 앱을 구하는 길. Mac·Xcode가 있는지, LiDAR iPhone·iPad(iOS 17 이상)를 누가 갖고 있는지 | 길 1(Apple 예제 기반 작은 앱). 기기·Mac이 없으면 길 2를 찾고, 그것도 없으면 길 3(손으로 그리기)으로 시연한다. **사람이 기기 사정을 알려 줘야 한다** |
+| U1 (INTERFACES X4) | 스캔 앱을 구하는 길. Mac·Xcode가 있는지, LiDAR iPhone·iPad(iOS 17 이상)를 누가 갖고 있는지 | 길 1(Apple 예제 기반 작은 앱). 기기·Mac이 없으면 길 2를 찾고, 그것도 없으면 길 3(손으로 그리기)으로 시연한다. **사람이 기기 사정을 알려 줘야 한다** |
 | U2 | `CapturedStructure` JSON의 실제 키 이름·중첩, `dimensions` 성분 뜻, `transform` 원점 | 첫 실제 표본으로 확정하고 5.1과 표본 파일을 고친다 |
 | U3 | 학교 복도·계단실이 RoomPlan으로 잘 잡히는지(긴 복도, 유리문, 넓은 현관) | 실제 층 시험 스캔 한 번으로 확인. 안 되면 그 구간만 길 3으로 그린다 |
 | U4 | 계단을 어떻게 둘지 | 데모 맵처럼 계단실을 `exit` 구역으로 둔다. 층 사이 연결은 범위 밖 |
 | U5 | 손잡이 기본 높이·문틀 거리, 기물별 기본 높이 | 학교 문 몇 개를 재서 정한다 |
-| U6 | 변환기를 서버 길로도 열지, 명령줄만 둘지 | 둘 다(R4). 선생님이 Python을 다루지 않아도 되게 |
-| U7 | 한 맵에 시나리오 여럿 | R3 결정 전까지 하나 |
+| U6 | 변환기를 서버 길로도 열지, 명령줄만 둘지 | 둘 다(INTERFACES I3의 `POST /maps/draft`와 명령줄). 선생님이 Python을 다루지 않아도 되게 |
+| U7 (INTERFACES X1) | 한 맵에 시나리오 여럿 | v1은 정확히 1개 |
 | U8 | 편집기에 들어오는 인증 | 기존 기기 토큰(`?token=`)을 그대로. 편집 전용 토큰을 따로 둘지는 L2가 정한다 |
 | U9 | 안내 사진을 어디서 찍을지 | 스캔 때 같은 iPhone으로 찍거나, 현장에서 아무 카메라로 찍어 편집기에 올린다. RoomPlan은 사진을 주지 않는다 |
 
 ## 11. 인터페이스 변경 요청
 
-| # | 대상 | 요청 | 까닭 |
-| --- | --- | --- | --- |
-| R1 | I2 | (가) `walls[]`, `corners[]`, `hints[]`, `notes[]`를 더한다. (나) zone에 `floor_y`·`scan_ref`·`label_hint`, edge에 `scan_ref`·`confidence`를 더한다. (다) `fire`는 `null`로 둔다. (라) "스캔 좌표"는 **건물 좌표와 같은 손잡이(Unity 왼손, y 위)로 뒤집은 스캔 좌표**로 정의한다. 뒤집기는 변환기가 한다 | (가) A·B를 "바닥 모서리에서만" 고르려면 모서리 목록이 있어야 한다. 벽선 없이는 평면을 그릴 수 없다. (다) `floor_map.fire.origin_zone`이 필수라 초안에서 빈 값을 둘 수 없다. (라) ARKit는 오른손 좌표라 회전·평행 이동만으로는 건물 좌표가 안 된다(거울상) |
-| R2 | I3 `issues[]` | (가) `level: "error" \| "warn"`을 더한다. `warn`만 남으면 올릴 수 있다. (나) 항목 하나에 대한 문제는 `target`을 늘 채운다. (다) `anchor_clearance` 결과는 `warn`(`anchor_near_door`)으로 낸다. (라) 새 검사 코드: `edge_far_from_zones`(문틀이 `from`·`to` 구역 윤곽에서 `maps.edge_zone_snap_m`보다 멂, 12/08의 3m 사례), `zone_unreachable`(출발 구역에서 막히지 않은 edge로 못 가는 구역), `no_exit_path`(출발 구역에서 출구까지 길 없음), `zone_overlap`(구역 윤곽이 `maps.zone_overlap_m2`보다 겹침), `zone_type_unknown`, `door_handle_missing`, `baseline_short`, `spawn_outside` | (가) 짚기 어려운 모서리, 정렬과 가까운 문은 막을 일이 아니다. (라) 12/08에 저장 검사가 못 잡은 것이다. 검사는 서버 하나에서 하므로(I3) 편집기가 아니라 검사 함수에 넣어야 한다 |
-| R3 | I3 `scenarios[]` | (가) 불 위치와 NPC 위치의 정본을 시나리오로 한다. `floor_map.fire`·`floor_map.npcs`는 묶음에서 빼거나 선택 칸으로 바꾸고, `check_scenario`의 `$.fire.origin_zone` 일치 검사를 뺀다. 결정 전까지 편집기는 시나리오 1개만 만든다. (나) `scenario`에 한국어 표시 이름 `title`(선택)을 더한다 | (가) 지금 `check_scenario`는 맵의 불 구역과 시나리오의 불 구역이 같아야 한다. 묶음에 시나리오를 여럿 두면(I3 "1개 이상") 불 구역이 다른 시나리오를 둘 수 없다. (나) 폰·교관 화면에서 시나리오를 고를 때 `s_…` ID만으로는 알아보기 어렵다 |
-| R4 | 새 서버 길 (L2가 등록, 안은 L1) | `POST /maps/draft`(multipart 스캔 파일 → I2 초안, 저장 안 함), `GET /maps/authoring-kit`(`{schema_version, scenario_template, settings: {scan.*, editor.*, anchors.*}}`), `GET /maps/editor`(편집기 정적 페이지). 인증은 기기 토큰 | 선생님이 명령줄 없이 변환한다. 편집기가 숫자와 템플릿을 코드에 갖지 않으려면 서버에서 받아야 한다 |
-| R5 | I3 묶음, I4 응답 | 선택 칸 `editor_state: {draft, anchor_corners: {A: "c_…", B: "c_…"}}`를 더한다. 서버는 검사하지 않고 그대로 보관해 I4로 돌려준다. 폰은 무시한다. I4를 받는 쪽에 L1(다시 고치기, 4.10)을 더한다 | 올린 맵을 다시 열어 A·B를 바꾸거나 스캔 벽선 위에서 고치려면 스캔 좌표 초안이 있어야 한다 |
-| R6 | I3 `floor_map.created_at`, `device` | `created_at`은 서버가 저장 시각으로 덮어쓴다. `device`는 "맵을 만든 기기"로 뜻을 넓혀 `"<스캔 기기> via web-editor"`를 허용한다 | 지금 뜻("등록한 폰 모델")이 웹 편집에는 맞지 않는다 |
-| R7 | 설정 키 표 | 5.6의 `scan.*`, `editor.*`, `anchors.min_to_door_m`과 R2의 `maps.edge_zone_snap_m`, `maps.zone_overlap_m2`를 INTERFACES 설정 키 표에 더한다 | 서버 검사 키는 L2와 같이 쓴다 |
+**INTERFACES 확정안 v1에 모두 반영됨.** 초안의 요청 R1~R7은 모두 채택됐다(INTERFACES "요청 처리 결과"). 이름이 바뀐 곳은 이 문서 본문을 INTERFACES에 맞춰 고쳤다.
+
+| 초안 요청 | 확정안에서 | 이 문서에서 |
+| --- | --- | --- |
+| R1 I2 칸 추가, 왼손 스캔 좌표 | 공통 규칙, I2 | 5.2 |
+| R2 `issues[]`의 `level`·`target`·새 code | I3 (`level: error \| warn`, code 목록 고정) | 4.9. code 목록은 INTERFACES I3을 따른다 |
+| R3 시나리오 | `title`, `lighting` 선택 칸. v1 묶음은 시나리오 정확히 1개(미결정 X1) | 4.8, 5.5 |
+| R4 서버 길 3개 | I3 API 표 | 2절, 4.2 |
+| R5 `editor_state`, L1이 I4를 받음 | I3, I4 | 4.10, 5.5 |
+| R6 `created_at`, `device` | I3 | 5.5 |
+| R7 설정 키 | A·B 키는 `alignment.min_baseline_m`, `alignment.min_anchor_to_door_m`(`Config/mobile_runtime.json`, 서버도 읽음) | 5.6 |
+
+남은 차이: 없음.
