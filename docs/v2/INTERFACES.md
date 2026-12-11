@@ -1,283 +1,506 @@
-# 계층 사이 인터페이스 (초안)
+# 계층 사이 인터페이스 (확정안 v1)
 
-계층 L1~L6은 이 문서의 경계로만 맞닿는다. 계층 명세서가 이 문서와 다르면 **이 문서를 먼저 고친다**. 계층 명세서에서 이 문서를 바꿔야 할 일이 생기면 그 명세서 끝의 "인터페이스 변경 요청"에 적는다. 그 요청을 모아 이 문서를 확정한다.
+계층 L1~L6은 이 문서의 경계로만 맞닿는다. 이 문서와 계층 명세서가 다르면 **이 문서가 맞다**.
 
-이 문서에서 "있음"은 지금 저장소 코드에 있는 것이고, "새로"는 만들 것이다. 수치(시간, 거리, 횟수)는 코드에 쓰지 않는다. 폰 쪽 수치는 `Config/*.json`, 서버 쪽 수치는 `server/app/settings.py`에 둔다. 이 문서에서는 설정 키 이름만 적는다.
+- **12/11 초안 → 확정안 v1**: 계층 명세서 6개의 "인터페이스 변경 요청" 64건을 모아 정했다. 요청마다 어떻게 처리했는지는 맨 끝 "요청 처리 결과"에 있다.
+- **사람 승인 전**이다. 승인되면 계약 파일(`contracts/schemas/`, `Core/Contracts/`, `Runtime/Contracts/`, `server/app/schemas.py`)로 옮기고, 이 문서는 그 파일들의 설명이 된다.
+- "있음"은 지금 저장소 코드에 있는 것이고, "새로"는 만들 것이다.
+- 수치는 코드에 쓰지 않는다. 설정 키 이름만 적고, 키 목록은 맨 끝 표에 있다.
 
 ## 0. 한눈에
 
 ```
  [외부 스캔기] --I1--> L1 맵 제작 --I3--> L2 서버 <--I5-- L3 IoT 버튼
-                        (I2 내부)          |  ^  ^
-                                           |  |  +--I10, I11-- L6 웹 화면
-                                   I4, I6  |  | I8, I9, I12
-                                           v  |
-                                         L4 폰 앱 --I7, I13--> L5 훈련 핵심
-                                                  <--I8, I9---
+                        (I2 내부)   <-I4-   |  ^  ^
+                                            |  |  +--I10, I11-- L6 웹 화면
+                                    I4, I6  |  | I8, I9, I12
+                                            v  |
+                                          L4 폰 앱 --I7, I13, I14--> L5 훈련 핵심
+                                                   <--I8, I9, I14---
 ```
 
-| 경계 | 만드는 쪽 → 받는 쪽 | 전송 | 형식 정의 | 상태 |
+| 경계 | 만드는 쪽 → 받는 쪽 | 전송 | 형식 정의 (승인 후 계약 파일) | 상태 |
 | --- | --- | --- | --- | --- |
-| I1 스캔 파일 | 스캔기 → L1 | 파일 | 스캔기 형식 (L1이 문서화) | 새로 |
-| I2 맵 초안 | L1 변환기 → L1 편집기 | 파일/JSON | `floor_map_draft.schema.json` | 새로 |
-| I3 맵 올리기·검사 | L1 → L2 | HTTP | `map_bundle.schema.json` | 새로 |
-| I4 맵 목록·내려받기 | L2 → L4, L6 | HTTP | `map_bundle.schema.json` + 버튼 짝 | 새로 |
-| I5 버튼 신호 | L3 → L2 | HTTP | `button_press.schema.json` | 새로 |
-| I6 기물 작동 | L2 → L4 | WebSocket | `WsObjectUsed` | 새로 (연결은 있음) |
-| I7 의도 | L4 → L5 | C# 인터페이스 | `Intent`, `IInteractionSource` | 있음, 칸 추가 |
-| I8 이벤트 로그 | L5 → L4 → L2 | C# 이벤트 / HTTP | `log_event.schema.json` | 있음, 칸 추가 |
+| I1 스캔 파일 | 스캔기 → L1 | 파일 | Apple RoomPlan `CapturedStructure` JSON (L1 문서화) | 새로 |
+| I2 맵 초안 | L1 변환기 → L1 편집기 | JSON | `floor_map_draft.schema.json` | 새로 |
+| I3 맵 올리기·검사 | L1 → L2 | HTTP | `map_bundle.schema.json`, `map_issue` | 새로 |
+| I4 맵 목록·내려받기 | L2 → L1, L4, L6 | HTTP | `map_bundle.schema.json` + `buttons` | 새로 |
+| I5 버튼 신호 | L3 → L2 | HTTP | `button_press.schema.json`, `button_heartbeat.schema.json` | 새로 |
+| I6 기물 작동 | L2 ↔ L4 | WebSocket | `WsObjectUsed`, `WsObjectUsedAck` | 새로 (연결은 있음) |
+| I7 의도 | L4 → L5 | C# | `Intent`, `IInteractionSource` | 있음, 칸 추가 |
+| I8 이벤트 로그 | L5 → L4 → L2 | C# / HTTP | `log_event.schema.json` | 있음, 선택 칸 추가 |
 | I9 평가 결과 | L5 → L4 → L2 | C# / HTTP | `evaluation_result.schema.json` | 있음 |
-| I10 레포트 조회 | L2 → L6 | HTTP | `report_view.schema.json` | 새로 |
+| I10 레포트 조회 | L2 → L6 | HTTP | `report_list`, `report_detail`, `report_summary` | 새로 |
 | I11 교관 명령·상태 | L6 ↔ L2 | HTTP | `server/app/schemas.py` | 일부 있음 |
-| I12 훈련 세션 | L4 ↔ L2 | HTTP + WebSocket | `server/app/schemas.py` | 있음, 칸 추가 |
-| I13 공간·몸·분사 | L4 → L5 | C# 인터페이스 | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput` | 있음 |
+| I12 훈련 세션 | L4 ↔ L2 | HTTP + WebSocket | `server/app/schemas.py` | 있음, 바뀜 |
+| I13 공간·몸·분사 | L4 → L5 | C# | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput` | 있음 |
+| I14 훈련 수명 | L4 ↔ L5 | C# | `ITrainingLifecycle`, `RunContext` | 새로 |
 
-공통 규칙은 다음과 같다.
-- **ID 형식**은 지금 스키마를 따른다. 구역 `z_`, 문·통로 `e_`, 기물 `o_`, NPC `npc_`, 맵 `fm_`. 새로 버튼 `btn_[a-z0-9_]+`를 둔다.
-- **좌표**는 건물 좌표(m, y 위, A 원점, B는 +Z 위)다. I2만 예외로 스캔 좌표를 쓴다.
+## 공통 규칙
+
+- **ID**:
+  - 기존 형식: 구역 `z_`, 문·통로 `e_`, 기물 `o_`, NPC `npc_`, 맵 `fm_`, 시나리오 `s_`
+  - 새 형식: 버튼 `btn_[a-z0-9_]+`, 누름 `p_…`(서버가 만듦), 바닥 모서리 `c_…`(I2)
+- **좌표**:
+  - 기본은 건물 좌표다. 단위는 m이고, Unity 왼손 좌표에 y가 위다. A가 원점이고 B는 +Z 위에 있다.
+  - I2만 "스캔 좌표"를 쓴다. 스캔 좌표는 스캔기 좌표를 **건물 좌표와 같은 손잡이(왼손, y 위)로 뒤집은 것**이다. 뒤집기는 L1 변환기가 한다.
 - **시각**:
   - 훈련 안의 시각은 run 시작부터 잰 초(`t`)다.
-  - 장치 사이의 시각은 서버가 받은 ISO 8601 시각이다.
-  - 버튼의 시계는 믿지 않는다.
+  - 장치 사이의 시각은 서버 시각(ISO 8601)이다.
+  - 버튼의 시계는 믿지 않는다. 버튼은 길이(ms)만 보낸다.
+  - 화면이 "n초 전"을 낼 때도 서버 시각을 쓴다. 그래서 응답마다 `server_time`을 넣는다.
 - **인증**:
   - 폰과 웹 화면은 기존 기기 토큰(`DEVICE_TOKENS`)을 쓴다.
-  - 버튼은 버튼마다 토큰을 둔다(`BUTTON_TOKENS`).
-- **오류 응답**: 기존 `ErrorResponse {error: {code, message}}`를 쓴다. 검사 실패는 `issues` 목록을 붙인다(I3).
-- **스키마 버전**: 모든 JSON에 `schema_version`을 둔다. 바꾸면 올린다.
+  - 버튼은 `BUTTON_TOKENS`(`btn_id:token,...`)을 쓴다. 토큰이 경로의 버튼 것이 아니면 401 `bad_token`이다.
+  - `/static/*`은 토큰 없이 내준다. 데이터가 없기 때문이다.
+- **오류**:
+  - 형식은 기존 `ErrorResponse {error: {code, message}}`다.
+  - `ErrorBody.code`에 `map_busy`, `map_invalid`, `too_large`, `unknown_button`, `unknown_target`, `run_not_cancellable`을 더한다.
+- **스키마 버전**: 모든 JSON에 `schema_version`을 둔다. 칸을 바꾸면 올린다.
+- **기존 PC 데모와 함께 산다**: 새 칸은 될 수 있는 대로 **선택 칸**으로 둔다. 기존 표준 로그 3종과 PC 데모 요청(v1)은 그대로 통과해야 한다.
 
 ---
 
 ## I1 스캔 파일 (스캔기 → L1)
 
-- 형식은 고른 스캔기가 정한다(D1). L1 명세서가 기종, 내보내기 방법, 파일 형식을 적는다.
-- L1 변환기가 I1에서 반드시 얻어야 하는 것은 다음과 같다. 못 얻으면 그 기종은 쓸 수 없다.
-  - 단위 m, 한 좌표계로 이어진 훈련 경로 전체(출발 교실 → 복도 → 계단·출구)
-  - 벽 선분, 방(공간) 윤곽
-  - 문·통로: 위치, 폭, 높이, 문짝 유무
-  - 바닥 높이. 계단은 층 사이 연결로만 쓴다.
-- 얻으면 좋은 것: 천장 높이, 창, 방 종류 추정.
+- **기종·형식 (D1)**: Apple RoomPlan(iOS 17 이상)의 여러 방 스캔 결과인 `CapturedStructure`를 JSON으로 저장한 파일이다. LiDAR가 있는 iPhone Pro(12 Pro 이후) 또는 iPad Pro로 찍는다.
+- **스캔 앱**: Apple 예제를 바탕으로 작은 스캔 앱을 빌드해야 하고, Mac과 Xcode가 필요하다. 기기와 Mac을 구할 수 있는지는 L1 미결정 U1이다.
+- **스캔 규칙**: 방마다 스캔을 끝내도 AR 세션을 끊지 않는다. 그래야 모든 방이 한 좌표계에 놓인다. 긴 복도는 구간을 나눠 스캔한다.
+- **변환기가 반드시 얻어야 하는 것**: 단위 m, 한 좌표계, 벽 선분, 방 윤곽, 문·통로(위치, 폭, 높이, 문짝 유무), 바닥 높이.
+- **아직 모르는 것**: JSON의 실제 키 이름, `dimensions`의 각 값, `transform`의 원점. 첫 실제 스캔 표본으로 확정한다(L1 U2·U3).
 
 ## I2 맵 초안 (L1 변환기 → L1 편집기)
 
-L1 안의 경계다. 그래도 스키마로 고정한다. 스캔기를 바꿔도 편집기를 고치지 않기 위해서다.
+새 스키마 `floor_map_draft.schema.json`을 둔다. `floor_map`과 같은 모양이고, 다른 점은 다음과 같다.
 
-- 새 스키마 `floor_map_draft.schema.json`을 둔다. `floor_map`과 같은 모양이고, 다른 점은 다음과 같다.
-  - `frame: "scan"`: 좌표가 스캔기 좌표(m, y 위)다. `anchors`가 없다.
-  - `zones[].type`에 `"unknown"`을 허용한다. `name`은 비어도 된다.
-  - `edges[].from/to`는 변환기가 기하로 정한다. 문이 한 공간에만 닿으면(바깥 문) `to: null`을 허용한다. 편집기에서 출구 구역을 만들어 잇는다.
-  - `edges[].handle`, `side_from_handle`은 비어도 된다.
-  - `objects`, `npcs`, `fire`, `checks`는 비어 있다.
-  - `source: {scanner, file, scanned_at}`
-- 편집기는 사람이 A·B를 고르는 순간 모든 좌표를 건물 좌표로 바꾼다. 바꾼 결과는 `floor_map` 모양이 된다.
-  - 맞추는 변환은 수평 회전과 평행 이동뿐이다. 크기는 바꾸지 않는다.
-  - A·B는 스캔에 찍힌 바닥 모서리(벽과 바닥이 만나는 꼭짓점)에서만 고른다.
-  - A와 B 사이 거리는 `anchors.min_baseline_m` 이상이어야 한다.
+| 칸 | 초안에서 |
+| --- | --- |
+| `frame` | `"scan"` (스캔 좌표) |
+| `anchors` | 없음 |
+| `zones[].type` | `"unknown"` 허용. `name`은 비어도 됨. 더하는 칸: `floor_y`, `scan_ref`, `label_hint` |
+| `edges[]` | `from/to`는 변환기가 기하로 정함. 바깥 문은 `to: null` 허용. `handle`, `side_from_handle`은 비어도 됨. 더하는 칸: `scan_ref`, `confidence` |
+| `walls[]` | 벽 선분 (새로) |
+| `corners[]` | 바닥 모서리 후보 `{id: "c_…", pos}`. A·B는 이 목록에서만 고른다 (새로) |
+| `hints[]`, `notes[]` | 참고 표시, 변환 알림 (새로) |
+| `objects`, `npcs`, `checks` | 빈 목록 |
+| `fire` | `null` |
+| `source` | `{scanner, file, scanned_at}` |
+
+- 편집기는 A·B를 고르는 순간 모든 좌표를 건물 좌표로 바꾼다. 바꿀 때는 수평 회전과 평행 이동만 쓰고, 크기는 바꾸지 않는다.
+- A·B 거리는 `alignment.min_baseline_m` 이상이어야 한다.
 
 ## I3 맵 올리기·검사 (L1 → L2)
 
-**맵 묶음(map bundle)**: 새 스키마 `map_bundle.schema.json`.
+**맵 묶음** `map_bundle.schema.json`:
 
 ```
 {
   "schema_version": 1,
+  "name": "본관 3층",                                // 목록 표시 이름
   "floor_map": { ...floor_map.schema.json... },
-  "scenarios": [ { ...scenario.schema.json... } ],   // 1개 이상
-  "files": ["a.jpg", "b.jpg"]                        // anchors 안내 사진 이름
+  "scenarios": [ { ...scenario.schema.json... } ],    // v1은 정확히 1개
+  "files": ["a.jpg", "b.jpg"],                        // anchors 안내 사진
+  "editor_state": { "draft": {...I2...}, "anchor_corners": {"A": "c_…", "B": "c_…"} }  // 선택, 서버는 보관만
 }
 ```
 
-- 맵과 시나리오를 한 묶음으로 올린다. 시나리오는 그 맵의 구역·문·기물 ID를 가리킨다(불 위치, 처음 문 상태, 막힌 통로, NPC, 단서, 제한 시간). 그래서 맵 없이 따로 존재할 수 없다.
-- `floor_map.anchors`의 키는 `A`/`B`로 통일한다. 폰이 `a`/`b`로 쓰던 불일치(12/08)는 L4에서 고친다.
+- **v1 묶음의 시나리오는 1개다.** 지금 `check_scenario`는 맵의 불 구역과 시나리오의 불 구역이 같아야 통과한다. 그래서 여러 시나리오를 두려면 불·NPC 위치의 정본을 시나리오로 옮겨야 한다. 이 변경은 v2로 미룬다(미결정 X1).
+- **시나리오에 선택 칸 두 개를 더한다.**
+  - `title`: 한국어 표시 이름
+  - `lighting: {mode: "day" | "night", camera_brightness}`: 없으면 폰 설정 `night.*`를 쓴다
+- **`floor_map`에서 바뀌는 점**:
+  - `anchors`의 키는 `A`/`B`다. 폰이 `a`/`b`로 쓰던 원인은 `FireDrillJson`의 snake_case 변환이고, L4가 `[JsonProperty("A")]`로 고친다. 예전 파일도 그대로 읽힌다.
+  - `created_at`은 서버가 저장 시각으로 덮어쓴다.
+  - `device`의 뜻은 "맵을 만든 기기"다. `"<스캔 기기> via web-editor"`를 허용한다.
+  - `version`은 서버가 정한다. 클라이언트가 보낸 값은 무시한다.
 
-**API (새로)**
+**API**
 | 요청 | 하는 일 | 응답 |
 | --- | --- | --- |
-| `POST /maps/validate` | 묶음 검사만 하고 저장하지 않음 | `{ok, issues: [...]}` |
-| `POST /maps` (multipart: `bundle` JSON + 사진 파일) | 검사 통과 시 새 버전으로 저장 | `{floor_map_id, version}` 또는 422 + `issues` |
+| `POST /maps/draft` (multipart 스캔 파일) | I1 → I2 변환. 저장하지 않음. 안의 코드는 L1 | I2 초안 |
+| `GET /maps/authoring-kit` | 편집기에 시나리오 템플릿과 설정 값을 줌 | `{schema_version, scenario_template, settings: {scan.*, editor.*, alignment.*, maps.*}}` |
+| `GET /maps/editor` | 편집기 정적 페이지 (L1) | HTML |
+| `POST /maps/validate` | 묶음 검사만 | `{ok, issues[]}` |
+| `POST /maps` (multipart `bundle` + 사진) | 검사 통과 시 새 버전 저장 | `{floor_map_id, version}` 또는 422 `map_invalid` + `issues[]` |
 
-- **검사 함수는 서버 하나다.** `contracts/tools/ref_floor_map.py`의 `check`, `check_scenario`, `anchor_clearance`를 서버가 부른다. 편집기는 검사 규칙을 따로 구현하지 않는다. `POST /maps/validate`를 불러 같은 결과를 받는다. 그래서 편집기와 서버의 판단이 어긋날 수 없다.
-- `issues[]`: `{path, code, message_ko, target}`
-  - `path`: JSON 경로
-  - `code`: 영문 고정 코드. 예: `edge_same_zone`, `edge_side_missing`, `zone_unreachable`, `no_exit`
-  - `message_ko`: 사람이 읽는 한국어 문장
-  - `target`: 문제가 된 `z_`/`e_`/`o_` ID. 편집기가 맵 위에 표시하는 데 쓴다.
-- **버전**:
-  - `floor_map_id`는 층마다 하나로 유지한다.
-  - 올릴 때마다 서버가 `version`을 1씩 올린다. 클라이언트가 보낸 `version`은 무시한다.
-  - 저장한 버전은 바꾸지 않는다.
+**검사 결과 `issues[]`**: `{path, code, level, message_ko, target}`
+- `level`:
+  - `"error"`가 하나라도 있으면 저장하지 않는다.
+  - `"warn"`만 있으면 저장한다. 예를 들어 `anchor_near_door`가 그렇다.
+- `target`: 특정 대상의 문제이면 늘 채운다. 편집기는 이 값으로 맵 위에 문제 위치를 표시한다.
+- **검사 함수는 하나다.**
+  - `contracts/tools/ref_floor_map.py`의 `check`, `check_scenario`, `anchor_clearance`가 `(path, code, level, message)`를 돌려주도록 바꾼다.
+  - 서버는 이 함수를 부르고, 편집기는 `/maps/validate`를 부른다.
+  - C# `FloorMapConverter`도 같은 `code`를 낸다.
+  - code 목록은 `contracts/README.md`에 고정한다.
+- **code 목록 (v1)**:
+  - 기존 검사: `edge_same_zone`, `edge_side_missing`, `no_exit`, `anchor_near_door`
+  - 새 검사: `zone_unreachable`, `no_exit_path`, `edge_far_from_zones`, `zone_overlap`, `zone_type_unknown`, `door_handle_missing`, `baseline_short`, `spawn_outside`
+  - 묶음 검사: `bundle_floor_mismatch`, `file_missing`
+- **검사 순서 (L2)**: 스키마 → `ref_floor_map` 함수들 → 묶음과 사진 → 같은 층인지.
 
-## I4 맵 목록·내려받기 (L2 → L4, L6)
+## I4 맵 목록·내려받기 (L2 → L1, L4, L6)
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /maps` | `[{floor_map_id, building_id, name, latest_version, updated_at}]` |
+| `GET /maps` | `{server_time, maps: [{floor_map_id, building_id, name, latest_version, updated_at}]}` |
+| `GET /maps/{fm}/versions` | `{server_time, versions: [{version, created_at, device, scenario_ids}]}` |
 | `GET /maps/{fm}/versions/{v}` (`v`=`latest` 허용) | 아래 묶음 |
 | `GET /maps/{fm}/versions/{v}/files/{name}` | 안내 사진 |
+| `GET /maps/{fm}/buttons` | 그 맵의 버튼 짝 표 전체 (I11) |
 
 ```
 {
-  "schema_version": 1,
+  "schema_version": 1, "name": "...",
   "floor_map": {...}, "scenarios": [...],
   "zone_graph": {...},            // 서버가 ref_floor_map.to_zone_graph로 만든 것
-  "buttons": [ {"button_id": "btn_ext1", "target_id": "o_ext_1", "label": "소화기1"} ]
+  "buttons": [ {"button_id": "btn_ext1", "target_id": "o_ext_1", "label": "소화기1"} ],
+  "editor_state": {...}           // 있으면. 폰은 무시
 }
 ```
 
-- `zone_graph`는 서버가 만들어 같이 준다. 폰도 Core로 같은 변환을 할 수 있다. 둘이 다르면 계약 시험이 실패한다(지금의 표준 로그 비교와 같은 방식).
-- `buttons`는 맵 버전 밖의 **버튼 짝 표**(I11)에서 그 버전에 있는 대상만 골라 붙인 것이다. 폰은 이 표로 "어떤 기물에 버튼이 있는지"를 알고 화면에 표시한다.
-- 폰은 마지막으로 받은 묶음을 저장해 둔다. 서버에 닿지 않아도 그 맵으로 정렬할 수 있다. 다만 훈련 시작(I12)에는 서버가 필요하다.
+- `buttons`는 버튼 짝 표에서 **그 버전에 있는 대상만** 골라 붙인 것이다.
+- **zone_graph 확인**: 폰은 Core로 `zone_graph`를 직접 변환해 묶음의 것과 비교한다. 다르면 **훈련을 시작하지 않는다**(L4).
+- 폰은 마지막으로 받은 묶음을 저장해 둔다. 그래서 서버 없이도 정렬까지는 된다. 훈련 시작(I12)에는 서버가 필요하다.
 
 ## I5 버튼 신호 (L3 → L2)
 
-버튼은 서버에 HTTP로 직접 보낸다. 중계 브로커(MQTT 등)는 두지 않는다. 망은 훈련용 공유기 하나다(D4).
+버튼은 서버에 HTTP로 직접 보낸다. 브로커는 두지 않는다. 망은 훈련용 공유기 하나다(D4).
 
 | 요청 | 본문 | 응답 |
 | --- | --- | --- |
-| `POST /buttons/{button_id}/press` | `{schema_version, seq, held_ms, battery_pct, fw}` | `{accepted, routed}` |
-| `POST /buttons/{button_id}/heartbeat` | `{schema_version, battery_pct, rssi, fw}` | `{ok}` |
+| `POST /buttons/{button_id}/press` | `{schema_version, boot, seq, held_ms, age_ms?, prev_rtt_ms?, battery_pct, fw}` | `{accepted, routed, press_id, reason?}` |
+| `POST /buttons/{button_id}/heartbeat` | `{schema_version, boot, uptime_s, battery_pct, rssi, fw}` | `{ok, heartbeat_s, stay_awake}` |
 
-- 헤더 `X-Button-Token`: 버튼마다 다른 토큰이다. 서버 `.env`의 `BUTTON_TOKENS`에 둔다.
-- `seq`: 버튼이 켜진 뒤 누를 때마다 1씩 오르는 번호다. 서버는 `(button_id, seq)`가 같은 요청을 한 번만 처리한다. 그래서 망이 불안해 버튼이 다시 보내도 괜찮다.
-- `held_ms`: 누르고 있던 시간이다. 손잡이 확인처럼 "누르고 있기"가 필요한 기물에 쓴다.
-- **연타 무시**: 같은 버튼의 다음 press는 `buttons.debounce_s` 안이면 받되 넘기지 않는다(`accepted: true, routed: false`).
-- `routed`: 서버가 I6으로 폰에 넘겼는가. 넘기지 않는 경우는 다음과 같다.
-  - 짝이 없는 버튼
-  - 그 맵에 진행 중인 run이 없음
-  - 연타
-- **지연 목표**: 누름 → 폰 반영은 `buttons.max_latency_ms` 이하다(목표 500ms). L2 명세가 측정 방법을 적는다.
-- **heartbeat**: `buttons.heartbeat_s`마다 보낸다. 서버는 마지막 수신 시각과 배터리를 교관 화면(I11)에 보여 준다.
+- **`boot`**: 켤 때마다 1씩 오르는 번호다(버튼 저장소에 보관). `seq`는 부팅 뒤 누를 때마다 1씩 오른다.
+- **중복**: 키는 `(button_id, boot, seq)`다. 같은 키가 다시 오면 처음 응답을 그대로 돌려준다.
+- **`held_ms`**: 누르고 있던 시간이다. 버튼은 `held_ms`가 `button.max_hold_ms`에 닿으면 떼지 않아도 보낸다.
+- **`age_ms`**: 뗀 순간(또는 누름 상한 도달)부터 이번 전송까지 걸린 길이다. 재전송하면 그만큼 늘어난다.
+  - 서버는 `age_ms`가 `buttons.max_press_age_ms`를 넘은 누름을 넘기지 않는다(`reason: too_old`).
+- **`prev_rtt_ms`**: 직전 요청을 보내고 응답을 받기까지 걸린 시간이다. 지연 측정에만 쓴다.
+- **연타**: 같은 버튼에서 마지막으로 **넘긴** 누름부터 `buttons.debounce_s` 안에 다시 오면 받기만 하고 넘기지 않는다(`reason: debounced`).
+- **`routed: false`의 `reason`**: `unpaired`(짝 없음), `no_active_run`(진행 중 run 없음), `debounced`, `device_offline`(run은 있는데 폰 연결 끊김), `too_old`.
+- **heartbeat**:
+  - 응답의 `heartbeat_s`와 `stay_awake`로 서버가 버튼 동작을 바꾼다. 펌웨어를 다시 올릴 필요가 없다.
+  - `stay_awake`를 언제 true로 할지는 서버가 정한다(L2). 훈련 중에는 버튼이 깊은 잠에 들지 않게 한다.
+- **지연 목표**:
+  - 잴 구간은 **뗀 순간(또는 누름 상한 도달) → 폰 반영(ack)**이고, 목표는 `buttons.max_latency_ms` 이하다.
+  - 재는 방법은 L2 8절이다. 서버 안, 서버→폰→ack, 버튼 쪽(`age_ms`, `prev_rtt_ms`)으로 나누고, 240fps 영상으로 확인한다.
 
-## I6 기물 작동 (L2 → L4)
+## I6 기물 작동 (L2 ↔ L4)
 
-기존 WebSocket `/ws/device/{device_id}`에 메시지 종류를 하나 더한다.
+기존 WebSocket `/ws/device/{device_id}`에 두 메시지를 더한다.
 
 ```
-{ "type": "object_used",
-  "run_id": "...", "press_id": "p_...", "target_id": "o_ext_1",
-  "source": "button" | "staff",
-  "held_s": 0.6,
-  "server_time": "2026-12-11T10:00:00.123+09:00" }
+서버 → 폰
+{ "type": "object_used", "run_id": "...", "press_id": "p_...", "target_id": "o_ext_1",
+  "source": "button" | "staff", "held_s": 0.6 | null, "server_time": "..." }
+
+폰 → 서버
+{ "type": "object_used_ack", "press_id": "p_...",
+  "result": "applied" | "ignored" | "rejected", "reason": "...", "t": 12.3 | null }
 ```
 
-- **보낼 곳**: 버튼 짝 표로 `(floor_map_id, target_id)`를 찾는다. 그 맵에서 진행 중인 run(I12)의 기기로만 보낸다. 한 맵에는 진행 중인 run이 하나뿐이다.
-- 폰은 받으면 `{"type": "object_used_ack", "press_id": ...}`를 돌려보낸다. 서버는 ack 여부를 교관 화면에 "반영됨/안 됨"으로 보여 준다.
-  - 서버는 다시 보내지 않는다. 늦게 도착한 조작이 엉뚱한 때 반영되는 것보다, 교관이 보고 대신 누르는 편이 안전하다.
-- 폰은 같은 `press_id`를 두 번 처리하지 않는다.
-- 폰의 상태가 훈련 중(Fire, PreFire)이 아니면 받기만 하고 무시한다. ack에 `ignored: true`를 붙인다.
+- **보낼 곳**: 버튼 짝 표로 `(floor_map_id, target_id)`를 찾는다. 그 맵에서 진행 중인 run의 기기로만 보낸다. 한 맵에는 진행 중인 run이 하나뿐이다(I12).
+- **`held_s`**: 버튼이면 `held_ms / 1000`이고, 대신 누르기면 `null`이다. `null`은 "누르고 있기 조건을 이미 채웠다"는 뜻이다(I7).
+- **ack**:
+  - 폰은 의도를 엔진에 넣고 그 결과(I14 `IntentHandled`)를 받은 **뒤에** ack를 보낸다. 그래서 ack 시각이 "폰 반영"의 위쪽 한계가 된다.
+  - `result`와 `reason`은 다음 중 하나다.
+    - `applied`: 반영됨. `reason`은 없다.
+    - `ignored`: 폰이 엔진에 넣지 않음. `reason`은 `not_training`(PreFire·Fire가 아님), `paused`, `other_run`, `unknown_target`.
+    - `rejected`: 엔진이 받았지만 반영하지 않음. L5가 이유를 준다(예: `no_towel`, `already_done`).
+  - `t`는 처리한 훈련 시각이다. run 밖이면 `null`이다.
+  - 같은 `press_id`가 다시 오면 처리하지 않고 처음 ack를 다시 보낸다.
+- 서버는 `object_used`를 다시 보내지 않는다. ack가 `buttons.ack_timeout_s` 안에 오지 않으면 교관 화면에 "ack 안 옴"으로 보이고, 교관이 대신 누를지 정한다.
 
 ## I7 의도 (L4 → L5)
 
-있는 계약 `Runtime/Contracts/PlatformContracts.cs`의 `Intent`와 `IInteractionSource`를 쓴다.
+`Runtime/Contracts/PlatformContracts.cs`의 `Intent`에 칸을 더한다.
 
-- **바뀌는 점**: `Intent`에 출처 칸을 더한다. `InputSource { Local, Button, Staff }`. `Local`은 볼륨 키와 시선 선택이다. L5는 이 값을 I8 이벤트의 `data.source`에 그대로 남긴다. 평가는 출처를 보지 않는다.
-- 버튼으로 들어온 의도는 **거리 검사를 하지 않는다**. 실제 버튼을 누르려면 그 자리에 있어야 하고, 대신 누르기는 원래 멀리서 누르는 것이다. 대신 L5는 그때 머리와 대상 사이 거리를 `data.dist_m`에 남긴다. 레포트에서 이상한 경우를 찾는 데 쓴다.
-- **기물 종류 → 의도** 변환은 L4 입력 어댑터가 한다. 표는 다음과 같다. L5가 같은 결과(아래 "남는 이벤트")를 내는지 L5 명세가 확인한다.
+```
+enum InputSource { Local, Button, Staff }
+enum AbortBy { Trainee, Staff, System }
+enum AbortReason { TraineeRequest, StaffRequest, Network, TrackingLost }
 
-| 대상 | 버튼 한 번 | 남는 이벤트 (I8) |
-| --- | --- | --- |
-| `alarm` | `Use(o_)` | ALARM_PRESSED |
-| `elevator_button` | `Use(o_)` | ELEVATOR_CALL |
-| `extinguisher` | `Grab(o_)` | PICKUP. 이후 분사는 I13 |
-| `towel` | `Grab(o_)` 뒤 `TowelToggle` | PICKUP, TOWEL_EQUIP |
-| `faucet` | `Use(o_, HoldSeconds = 수도 설정 시간)` | TOWEL_WET (수건을 들고 있을 때) |
-| `phone`, `document`, `bag` | `Grab(o_)` | PICKUP (essential은 시나리오가 정함) |
-| 문 손잡이 (`e_`) | `HandleCheck(e_, HoldSeconds = 손잡이 설정 시간)` | HANDLE_CHECK |
-| `window` | 쓰지 않음 (범위 밖) | — |
+readonly struct Intent {
+  IntentKind Kind; string TargetId;
+  float? HoldSeconds;        // Local: 기존대로. Button: I6 held_s. Staff: null = 조건 충족
+  InputSource Source;        // 기본 Local
+  string PressId;            // Button·Staff
+  string ServerTime;         // Button·Staff
+  AbortBy? By; AbortReason? Reason;   // Kind == Abort 일 때
+}
+```
 
-- 볼륨 키와 시선 선택(있음)으로 내는 의도: NPC에게 말하기(`TalkTo`), 소지품 내려놓기(`Drop`), 중단(`Abort`).
-- 쓰지 않는 의도: `ToggleDoor`. 실제 문은 학생이 실제로 연다. 문을 지나간 것은 L5가 위치로 판단한다(I8의 DOOR_OPEN).
-- 손 인식으로 내던 의도와 손 관련 인터페이스(`IAimSource`의 손 광선)는 폰에서 쓰지 않는다. `SprayAim`은 손이 없으면 화면 중앙으로 간다. 이 동작은 지금 코드에 있다.
+- **출처와 검사**: 출처가 `Button`·`Staff`인 의도에는 L5가 거리 검사(`InRange`)와 줍기 대기(`pc.pickup_s`)를 하지 않는다. 대신 머리와 대상 사이 수평 거리를 `data.dist_m`에 남긴다.
+- **누르고 있기 검사**: 출처별로 L5가 한다. Button은 `HoldSeconds`를 수도(`pc.faucet_hold_s`), 손잡이(`interact.button_handle_min_hold_s`) 설정과 비교한다. Staff(`null`)는 통과다. 그래서 L4는 L5의 시간 설정을 몰라도 된다.
+- **기물 종류 → 의도** (L4 입력 어댑터가 바꾸고, L5는 아래 이벤트를 낸다):
+
+| 대상 | 버튼 한 번 | 남는 이벤트 (I8) | L5가 지킬 점 |
+| --- | --- | --- | --- |
+| `alarm` | `Use(o_)` | ALARM_PRESSED | |
+| `elevator_button` | `Use(o_)` | ELEVATOR_CALL | |
+| `extinguisher` | `Grab(o_)` | PICKUP. 분사는 I13 | 다른 기물을 들어 소화기가 가방으로 가도 분사한다(`items.spray_from_any_slot`) |
+| `towel` | `Grab(o_)` 뒤 `TowelToggle` | PICKUP, TOWEL_EQUIP | 버튼의 Grab은 대기를 걸지 않아 `TowelToggle`이 버려지지 않는다. 버튼의 `TowelToggle`은 **켜기만** 한다(두 번째 누름이 벗기지 않음) |
+| `faucet` | `Use(o_, HoldSeconds=held_s)` | TOWEL_WET (수건을 들고 있을 때) | 수건이 없으면 `rejected: no_towel` |
+| `phone`, `document`, `bag` | `Grab(o_)` | PICKUP. essential은 `runtime.json`의 kind별 값 | |
+| 문 손잡이 (`e_`) | `HandleCheck(e_, HoldSeconds=held_s)` | HANDLE_CHECK | |
+| `window` | 쓰지 않음 (범위 밖) | — | |
+
+- **볼륨 키와 시선 선택(있음)으로 내는 의도**: `TalkTo`(NPC), `Drop`, `Abort(By=Trainee, Reason=TraineeRequest)`.
+- **서버 중단(WS `abort`)**: L4가 `Abort(By=Staff 또는 System, Reason=WS reason)`로 바꿔 넣는다. 지금처럼 `GameFlow.Abort("staff")`를 바로 부르지 않는다. 그래서 학생 중단이 `staff`로 잘못 남는 문제(L5 4.6)가 사라진다.
+- **쓰지 않는 의도**: `ToggleDoor`. 실제 문은 학생이 연다. 문을 지나간 것은 L5가 위치로 판단한다(I8 DOOR_OPEN). 폰의 "통과 → ToggleDoor" 변환은 없앤다.
 
 ## I8 이벤트 로그 (L5 → L4 → L2)
 
-있는 `log_event.schema.json`과 `POST /runs/{rid}/events`를 쓴다. 기존 규칙도 그대로다: `seq`는 1부터 빠짐없이, 서버는 `last_seq`를 돌려주고, 폰은 그 다음부터 다시 보낸다.
+있는 `log_event.schema.json`과 `POST /runs/{rid}/events`를 쓴다. 기존 규칙도 그대로다: `seq`는 1부터 빠짐없이 오르고, 서버는 `last_seq`를 돌려주고, 폰은 그 다음부터 다시 보낸다.
 
-바뀌는 점은 다음과 같다(모두 `data` 안이라 스키마의 공통 칸은 그대로다).
-- `RUN_START.data`에 `floor_map_id`, `floor_map_version`, `scenario_id`를 더한다. 학생 번호는 넣지 않는다. 학생 번호는 서버 session에만 있다(D6).
-- 조작 이벤트(ALARM_PRESSED, ELEVATOR_CALL, PICKUP, USE, TOWEL_EQUIP, TOWEL_WET, HANDLE_CHECK, EXTINGUISH)의 `data`에 다음을 더한다.
-  - `source`
-  - 버튼이면 `press_id`
-  - `dist_m`
-- **DOOR_OPEN**: 처음에 닫혀 있던 문(`door_open: false`)의 문틀을 머리가 처음 지나갈 때 L5가 남긴다. `data.checked_before`의 뜻(같은 문의 HANDLE_CHECK가 `door_check.check_window` 안에 있었나)은 그대로다. 손잡이 버튼이 없는 문은 `data.checkable: false`를 남기고 평가에서 뺀다(D2, D3).
-- **ABORT**: `data.by`(`trainee`, `staff`, `system`)와 `data.reason`(`trainee_request`, `staff_request`, `tracking_lost`, `network`)을 둔다. 추적 상실은 이어 하지 않고 ABORT로 끝낸다(D7).
+**새 칸은 모두 `data` 안의 선택 칸이다.** 없으면 예전 뜻으로 읽는다. 그래서 기존 표준 로그 3종의 기대값은 바뀌지 않는다.
+
+| 이벤트 | 더하는 `data` 칸 |
+| --- | --- |
+| RUN_START | `floor_map_id`, `floor_map_version`, `scenario_id`, `checkable_edges`(손잡이 버튼이 있는 문 목록). 학생 번호는 넣지 않는다(D6) |
+| 조작 이벤트(ALARM_PRESSED, ELEVATOR_CALL, PICKUP, USE, TOWEL_EQUIP, TOWEL_WET, HANDLE_CHECK, EXTINGUISH) | `source`(`local`/`button`/`staff`), `press_id`, `dist_m`, `held_s`(button), `server_time`(button·staff) |
+| DOOR_OPEN | `source: "local"`, `checkable`(없으면 true로 읽음) |
+| ABORT | `by`(`trainee`/`staff`/`system`), `reason`(`trainee_request`/`staff_request`/`network`/`tracking_lost`) |
+
+- **DOOR_OPEN 조건**:
+  - 머리가 문틀을 지나가는 순간 그 문이 엔진에서 **닫혀 있으면** 남긴다. run마다 한 번만 남긴다.
+  - 불에 터져 열린 문이나 NPC가 연 문을 지나갈 때는 남기지 않는다.
+  - 통과 판단은 Core `DoorCrossingDetector`(있음)가 한다.
+- **`checked_before`**: 같은 문의 HANDLE_CHECK가 `door_check.check_window_s` 안에 있었는가. 뜻은 그대로다.
+- **`checkable: false`**: 손잡이 버튼이 없는 문이다. 평가에서 뺀다(D2, D3).
+- **ABORT `network`를 남기는 때**:
+  - 훈련 중 서버 연결이 `network.lost_abort_s` 넘게 끊기면 L5가 ABORT(system, network)로 끝낸다.
+  - 그보다 짧게 끊기면 **멈추지 않고** 계속한다. 실제 건물에서는 학생이 계속 걷기 때문이다.
+  - 끊긴 동안 이벤트는 폰에 쌓았다가 다시 보낸다.
+  - 서버가 WS `abort {by: system, reason: network}`를 보낼 때도 같은 값을 남긴다.
 
 ## I9 평가 결과 (L5 → L4 → L2)
 
-- 있는 `evaluation_result.schema.json`, `POST /runs/{rid}/finish`를 그대로 쓴다.
-- **정본은 폰의 결과다.** 서버는 받은 이벤트로 `ref_eval.py`를 다시 돌려 비교만 한다. 결과는 `server_check: {match, diff}`로 run에 붙여 레포트 조회(I10)에 보여 준다.
-- 레포트 문장(`POST /runs/{rid}/report`, LLM)은 있는 그대로다. LLM은 문장만 쓰고 점수는 만들지 않는다.
+- 있는 `evaluation_result.schema.json`과 `POST /runs/{rid}/finish`를 그대로 쓴다.
+- **정본은 폰의 결과다.** 서버는 받은 이벤트로 `ref_eval.py`를 다시 돌려 `server_check: {status: match | mismatch | missing_events | error, diff}`를 run에 붙인다.
+  - finish 응답은 이 재계산을 기다리지 않는다.
+- 레포트 문장(`POST /runs/{rid}/report`, LLM)은 그대로 둔다. LLM은 문장만 쓰고 점수는 만들지 않는다.
+- **평가 규칙 변화 (D2)**: door_check만 바뀐다. `checkable: false`인 DOOR_OPEN을 빼고 센다. `Evaluator.cs`, `ref_eval.py`, `evaluation.json`을 함께 고친다. extinguish는 `mvp_only`라 지금처럼 해당 없음이다(미결정 X2).
 
 ## I10 레포트 조회 (L2 → L6)
 
 | 요청 | 응답 |
 | --- | --- |
-| `GET /reports?participant=2-3-&floor_map_id=&from=&to=` | `[{run_id, participant_code, floor_map_id, floor_map_version, started_at, outcome, total_pct}]`. `participant`는 앞부분 일치로 거른다(반 단위 보기) |
-| `GET /reports/{run_id}` | `{run, evaluation, report_text, path, staff_inputs, server_check}` |
-| `GET /reports/summary?participant=&floor_map_id=` | 항목별 평균 점수, 가장 많이 놓친 항목, 결과별 인원 |
+| `GET /reports?participant=&floor_map_id=&from=&to=` | `{server_time, reports: [...]}` |
+| `GET /reports/{run_id}` | 상세 |
+| `GET /reports/summary?participant=&floor_map_id=&basis=latest\|all` | 반 요약 |
 
-- `path`: SAMPLE 이벤트의 `[t, x, z, zone]` 목록이다. 뷰어는 그 run의 맵 버전(I4)을 받아 그 위에 그린다.
-- `staff_inputs`: `source: staff`인 조작의 목록이다.
-- 인증은 기기 토큰이다. 학생 로그인은 없다(D8).
+- **`participant` 거르기**: `G-`(학년), `G-C-`(반), `G-C-N`(학생) 세 모양만 받는다. 끝의 `-`가 없으면 `2-1`이 `2-10`~`2-19`반까지 섞이기 때문이다.
+- **목록 항목**: `{run_id, participant_code, floor_map_id, floor_map_version, scenario_id, attempt, started_at, ended_at, outcome, total_pct, grades, staff_input_count, server_check_status}`
+  - 평가가 없으면 `outcome`, `total_pct`, `grades`는 `null`이다.
+  - `cancelled` run은 목록에 넣지 않는다.
+- **상세**: `{server_time, run: {..., abort: {by, reason} | null, closed_by}, evaluation, items_meta, report_text: {..., fallback_used}, path, staff_inputs, button_log, server_check}`
+  - `items_meta`: 항목 이름과 행동요령이다. `evaluation.json`에서 내준다. 웹이 따로 갖지 않기 위해서다.
+  - `path`: SAMPLE의 `[t, x, z, zone]` 목록이다. 뷰어는 그 run의 맵 버전(I4)을 받아 그 위에 그린다.
+  - `staff_inputs`: `source: staff`인 조작의 목록이다.
+  - `button_log`: 그 run으로 간 누름과 ack, 지연이다.
+- **요약**: 항목별 평균, 가장 많이 놓친 항목, 결과별 인원.
+  - 해당 없음(na)은 평균에서 빼고, 항목마다 `graded_n`, `na_n`을 준다.
+  - `basis=latest`는 학생마다 마지막 run만 센다.
+- **인증**: 기기 토큰. 학생 로그인은 없다(D8).
 
 ## I11 교관 명령·상태 (L6 ↔ L2)
 
 | 요청 | 하는 일 | 상태 |
 | --- | --- | --- |
-| `GET /staff/devices` | 폰 연결·진행 상태 | 있음 |
-| `POST /staff/abort/{device_id}` | 훈련 중단 → 폰에 `abort` | 있음 |
-| `GET /staff/runs/active` | 맵별 진행 중인 run | 새로 |
-| `GET /staff/buttons` | 버튼마다 짝, 마지막 신호 시각, 배터리, 마지막 press와 ack | 새로 |
-| `PUT /maps/{fm}/buttons/{button_id}` `{target_id, label}` | 버튼 짝 정하기·바꾸기 (맵 버전이 바뀌지 않음) | 새로 |
+| `GET /staff/devices` | 기기 연결·상태. 항목에 `kind: phone\|web`, `phase`(I12) | 있음, 칸 추가 |
+| `POST /staff/abort/{device_id}` | 훈련 중단 → 폰에 WS `abort {by: staff, reason: staff_request}` | 있음 |
+| `GET /staff/runs/active` | 맵마다 한 줄. run 없는 맵도 넣음. 최근 조작 `presses[]` | 새로 |
+| `POST /staff/runs/{rid}/close` | 진행 중 run을 강제로 닫아 맵을 풂(`closed_by: staff`) | 새로 |
+| `GET /staff/buttons` | 버튼마다 `pairs[]`(맵별 짝), 마지막 신호·`boot`·배터리, 마지막 press(`routed`, `reason`)와 ack(시각, `result`, `reason`). 신호가 없던 버튼도 넣음 | 새로 |
+| `PUT /maps/{fm}/buttons/{button_id}` `{target_id, label}` | 버튼 짝 정하기·바꾸기 (맵 버전 안 바뀜) | 새로 |
 | `DELETE /maps/{fm}/buttons/{button_id}` | 짝 풀기 | 새로 |
-| `POST /staff/press` `{floor_map_id, target_id}` | 대신 누르기. I5와 같은 길을 `source: staff`로 탄다 | 새로 |
+| `POST /staff/press` `{floor_map_id, target_id}` | 대신 누르기. I5 뒤와 같은 길을 `source: staff`, `held_s: null`로 탐. 응답 `{routed, press_id, reason?}` | 새로 |
+| `GET /staff/ui-config` | 화면 설정 값 `web.*` | 새로 |
+| `GET /staff`, `GET /staff/reports` | 교관 화면, 레포트 뷰어 페이지 (L6) | 있음 / 새로 |
 
-- 버튼 짝 표는 `(floor_map_id, button_id) → target_id`다. 한 버튼은 한 맵에서 한 대상에만 묶인다. 한 대상에 여러 버튼을 묶어도 된다.
-- 설치 확인(흐름 3a)은 교관 화면의 버튼 목록에서 버튼을 눌러 "방금 눌림"이 뜨는지 보는 것으로 한다. 진행 중인 run이 없으면 `routed: false`라 폰에는 가지 않는다.
+- **버튼 짝 표**: `(floor_map_id, button_id) → target_id`다. 한 버튼은 한 맵에서 한 대상에만 묶인다. 한 대상에는 버튼을 여러 개 묶어도 된다.
+- **대신 누르기**: 그 맵 버전에 있는 대상(`o_`, 손잡이가 있는 `e_`)이면 짝이 없어도 된다. 버튼이 죽은 경우를 위해서다.
+- **설치 확인(흐름 3a)**: 교관 화면에서 버튼을 눌러 "방금 눌림"이 뜨는지 본다. 진행 중인 run이 없으면 `routed: false`라 폰에는 가지 않는다.
 
 ## I12 훈련 세션 (L4 ↔ L2)
 
-| 요청 | 바뀌는 점 |
+| 요청 | 내용 |
 | --- | --- |
-| `POST /sessions` | `building_id` 대신 `floor_map_id`, `floor_map_version`을 받는다. `participant_code`는 학년-반-번호 형식이다(예 `2-3-15`, 정규식은 L2 명세). `device_id`는 그대로 |
-| `POST /sessions/{sid}/runs` | `scenario_id`가 그 맵 버전의 시나리오인지 확인한다. **그 맵에 진행 중인 run이 있으면 409 `map_busy`** |
-| `POST /runs/{rid}/finish` | run을 끝냄 → 그 맵이 비어 다음 run 가능 |
-| WebSocket `status` (있음) | 진행 상태. `runs.stale_s` 동안 status·events가 없으면 서버가 run을 `aborted(network)`로 닫는다 |
-| WebSocket `abort` (있음) | 교관 중단 |
+| `POST /sessions` | v2: `{schema_version: 2, floor_map_id, floor_map_version(정수), participant_code, device_id}`. v1(`building_id`)은 PC 데모용으로 계속 받는다. `device_id`는 토큰의 기기와 같아야 한다. 응답에 정규화한 `participant_code` |
+| `POST /sessions/{sid}/runs` | `scenario_id`가 그 맵 버전의 시나리오인지 확인. 그 맵에 진행 중 run이 있으면 409 `map_busy` + `busy: {run_id, device_id, participant_code, started_at}`. 같은 기기의 옛 진행 중 run은 서버가 닫는다(`closed_by: replaced`) |
+| `POST /runs/{rid}/cancel` `{reason}` | **RUN_START 전**의 run만 닫는다(`cancelled`). 맵이 바로 비고, 레포트에 나오지 않는다. 이미 RUN_START가 있으면 409 `run_not_cancellable` |
+| `POST /runs/{rid}/finish` | run을 끝냄. 맵이 빔 |
+| WS `status` (있음) | 선택 칸 `phase` 추가: `align`, `student`, `put_on`, `lens_fit`, `standing`, `door_check`, `briefing`, `training`, `abort_confirm`, `tracking_hold`, `end` |
+| WS `abort` (있음) | 선택 칸 `reason` 추가: `staff_request`, `network` |
 
-- 폰은 착용 전에 run을 만든다(흐름 6). 그래야 착용·브리핑 중에도 버튼 신호가 갈 곳이 정해진다. 다만 브리핑 중의 `object_used`는 I6 규칙대로 무시한다.
+- **학생 번호 (D6)**:
+  - 받을 때는 `^\s*\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{1,2}\s*$`를 허용한다.
+  - 서버는 공백과 앞의 0을 지워 `2-3-7` 모양으로 저장한다.
+  - 범위는 `participant.max_grade`, `max_class`, `max_number`다.
+  - 이 식은 계약 파일(`schemas.py`, JSON Schema)에 고정한다. 폰도 보내기 전에 같은 식으로 검사한다.
+- **run 상태**: `active`, `finished`, `cancelled`, `closed`. `closed`에는 `closed_by: stale | replaced | staff`를 둔다.
+  - `runs.stale_s` 동안 `status`와 events가 없으면 서버가 `closed(stale)`로 닫는다.
+- **닫힌 run에 늦게 온 events·finish**는 받아서 저장한다. outcome은 폰의 finish를 따른다. 그래도 맵 잠금은 다시 걸지 않는다.
+- 폰은 **착용 전에** run을 만든다. 그래야 착용·브리핑 중에도 버튼 신호가 갈 곳이 정해진다. 브리핑 중의 `object_used`는 `ignored: not_training`이다.
 
 ## I13 공간·몸·분사 (L4 → L5)
 
-있는 인터페이스를 그대로 쓴다.
-- `ISpaceProvider { Ready, BuildingToWorld }`: L4의 A·B 정렬이 만든다. 이 값이 있어야 맵을 실제 공간에 겹칠 수 있다.
-- `IPlayerRig { Head, Forward, StandingHeight }`: 폰 카메라 위치가 머리다. `StandingHeight`는 착용 후 서 있는 자세에서 잰다(있음).
-- `IContinuousSprayInput { SprayHeld }`: 소화기를 든 동안 볼륨 키를 누르고 있으면 분사한다. 방향은 화면 중앙이다(`SprayAim` 폴백).
+있는 인터페이스를 쓴다. `IAimSource`는 지운다(손 인식 없음). `SprayAim`은 화면 중앙만 쓴다.
 
-**추적 상실 규칙 (D7)**
-- 훈련 중 `ISpaceProvider.Ready`가 `tracking.lost_grace_s` 넘게 false이면 L5가 `ABORT(by: system, reason: tracking_lost)`로 run을 끝낸다.
-- 그보다 짧게 끊겼다 돌아오면 이어 간다. 끊긴 동안의 SAMPLE은 남기지 않는다.
-- L4는 끊긴 동안 화면에 "멈추세요"를 띄운다.
+- `ISpaceProvider { Ready, BuildingToWorld }`:
+  - L4의 A·B 정렬이 만든다.
+  - **뜻**: Ready가 false에서 다시 true로 돌아오면 정렬이 그대로라는 뜻이다. 정렬을 잃었으면(다시 잡힌 위치가 크게 뜀) L4는 다시 정렬할 때까지 Ready를 false로 둔다.
+- `IPlayerRig { Head, Forward, StandingHeight }`: 폰 카메라 위치가 머리다. `StandingHeight`는 착용 후 서서 잰다.
+- `IContinuousSprayInput { SprayHeld }`: 소화기를 든 동안 볼륨 +를 누르고 있으면 분사한다.
+- **추적 상실 (D7)**:
+  - 훈련 중 Ready가 false가 되면 L5는 일시정지(`PauseReason.TrackingHold`)한다.
+  - `tracking.lost_grace_s` 안에 돌아오면 이어 간다. 끊긴 동안의 SAMPLE은 남기지 않는다.
+  - 넘으면 ABORT(system, tracking_lost)로 끝낸다.
+  - L4는 그동안 "멈추세요"를 띄운다.
+
+## I14 훈련 수명 (L4 ↔ L5) — 새로
+
+정렬은 AR 세션에 묶여 있다. 그래서 학생이 바뀔 때 장면을 다시 읽지 않는다. 앱 셸 하나가 AR 세션을 유지하고, L5는 아래 인터페이스로 run을 시작하고 끝내고 처음 상태로 돌린다.
+
+```
+RunContext { run_id, attempt, floor_map_id, floor_map_version, scenario_id, checkable_edges[] }
+
+interface ITrainingLifecycle {
+  void Prepare(IFloorMapSource map, RunContext ctx);  // 맵·시나리오 준비 (장면 안 다시 읽음)
+  void Begin();                 // 브리핑 확인 후: RUN_START → PreFire
+  void ResetForNextRun();       // 다음 학생: 엔진·기물·NPC·연기를 처음 상태로
+  event Action<Intent, IntentResult> IntentHandled;   // applied / rejected + reason → I6 ack
+  event Action<Outcome, EvaluationResult> RunEnded;   // → I9 전송, 끝 화면
+  FlowState State; bool InputEnabled; PauseReason? Pause;
+  IReadOnlyList<string> HeldKinds; bool TowelEquipped;   // 분사 키, already_done 판단
+}
+enum PauseReason { ..., AbortConfirm, TrackingHold }
+```
+
+- **`IFloorMapSource`**(있음): 그래프와 묶음에서 고른 시나리오를 그대로 준다. 템플릿과 합치는 `FloorMapScenario`는 폰에서 쓰지 않는다.
+- **`checkable_edges`**: L4가 I4의 `buttons`에서 손잡이 버튼(`target_id`가 `e_`)이 있는 문을 골라 넣는다.
+- **run ID**: L4가 I12로 만든 `run_id`를 `RunContext`로 넘긴다.
+- **흐름 상태**:
+  - Tutorial은 쓰지 않는다. 브리핑은 L4 화면이고, 확인하면 `Begin()`이 불린다.
+  - 끝나면 `RunEnded`가 오고, L4가 끝 화면 → 메뉴로 간다.
+- **중단 확인**: 학생이 볼륨 − 길게를 누르면 L4가 `Pause = AbortConfirm`을 건다. 확인하면 `Abort` 의도를 넣고, 취소하면 이어 간다.
 
 ---
 
-## 계층별 책임 요약
+## 계층별 책임
 
 | 계층 | 만드는 경계 | 받는 경계 |
 | --- | --- | --- |
-| L1 맵 제작 | I2, I3 | I1, I3 응답(issues) |
-| L2 서버 | I4, I6, I10, I11 응답, I12 응답 | I3, I5, I8, I9, I11, I12 |
+| L1 맵 제작 | I2, I3 요청, `/maps/draft`·`/maps/editor` 안 코드 | I1, I3 응답, I4 |
+| L2 서버 | I4, I6 `object_used`, I10, I11 응답, I12 응답, I5 응답 | I3, I5, I6 ack, I8, I9, I11, I12 |
 | L3 IoT 버튼 | I5 | I5 응답 |
-| L4 폰 앱 | I7, I13, I8·I9 전송, I12 요청 | I4, I6, I12 응답, I8·I9(L5에서) |
-| L5 훈련 핵심 | I8, I9 | I7, I13 |
+| L4 폰 앱 | I6 ack, I7, I13, I14 호출, I8·I9 전송, I12 요청 | I4, I6, I12 응답, I14 이벤트 |
+| L5 훈련 핵심 | I8, I9, I14 구현 | I7, I13, I14 호출 |
 | L6 웹 화면 | I11 요청 | I4, I10, I11 응답 |
 
 ## 설정 키 (새로)
 
-| 키 | 위치 | 뜻 |
+| 키 | 위치 | 뜻 | 계층 |
+| --- | --- | --- | --- |
+| `buttons.debounce_s` | 서버 | 같은 버튼 연타 무시 시간 | L2 |
+| `buttons.heartbeat_s` | 서버 (heartbeat 응답으로 버튼에 전달) | 생존 신호 간격 | L2, L3 |
+| `buttons.max_latency_ms` | 서버 (시험 기준) | 뗀 순간 → 폰 반영 목표 | L2 |
+| `buttons.max_press_age_ms` | 서버 | 너무 늦은 누름을 넘기지 않는 기준 | L2 |
+| `buttons.ack_timeout_s` | 서버 | ack 기다리는 시간 (교관 화면 경고) | L2, L6 |
+| `button.max_hold_ms` | 버튼 펌웨어 | 떼지 않아도 보내는 누름 상한 | L3 |
+| `runs.stale_s` | 서버 | 신호 없는 run을 닫는 시간 | L2 |
+| `participant.max_grade`, `max_class`, `max_number` | 서버 | 학생 번호 범위 | L2 |
+| `alignment.min_baseline_m` | `Config/mobile_runtime.json` (있음, 서버도 읽음) | A·B 최소 거리 | L1, L2, L4 |
+| `alignment.min_anchor_to_door_m` | `Config/mobile_runtime.json` (서버도 읽음) | A·B와 문 사이 최소 거리 (warn) | L1, L2 |
+| `maps.edge_zone_snap_m`, `maps.zone_overlap_m2` | 서버 검사 | 새 검사 기준 | L1, L2 |
+| `scan.*`, `editor.*` | 서버 (`/maps/authoring-kit`로 전달) | 변환·편집기 값 | L1 |
+| `tracking.lost_grace_s` | `Config/runtime.json` | 추적 상실을 기다려 주는 시간 | L4, L5 |
+| `network.lost_abort_s` | `Config/runtime.json` | 서버 연결 상실 후 중단까지 | L4, L5 |
+| `interact.button_handle_min_hold_s` | `Config/runtime.json` | 버튼 손잡이 확인 최소 누름 | L5 |
+| `items.spray_from_any_slot` | `Config/runtime.json` | 소화기가 가방에 있어도 분사 | L5 |
+| `doors.open_by`, `doors.crossing.*` | `Config/runtime.json` (`mobile_runtime.json`에서 옮김) | 문 통과 판단 | L5 |
+| `night.*` | `Config/mobile_runtime.json` | 밤 연출 기본값, 카메라 밝기 하한 | L4 |
+| `web.*` | 서버 (`/staff/ui-config`) | 교관 화면 갱신 주기, 경고 기준 | L6 |
+
+## 미결정 (사람이 정함)
+
+| # | 내용 | 지금 임시 |
 | --- | --- | --- |
-| `buttons.debounce_s` | 서버 | 같은 버튼 연타 무시 시간 |
-| `buttons.heartbeat_s` | 서버·버튼 | 버튼 생존 신호 간격 |
-| `buttons.max_latency_ms` | 서버 (시험 기준) | 누름 → 폰 반영 목표 |
-| `runs.stale_s` | 서버 | 신호 없는 run을 닫는 시간 |
-| `anchors.min_baseline_m` | 서버(검사) | A·B 최소 거리 |
-| `tracking.lost_grace_s` | 폰 | 추적 상실을 기다려 주는 시간 |
+| X1 | 여러 시나리오를 한 맵에: 불·NPC 위치 정본을 시나리오로 옮길지 | v1은 묶음당 시나리오 1개 |
+| X2 | extinguish 항목을 켤지 (`mvp_only` 해제). 켜면 기존 기대값이 바뀐다(100→95, 6→10, 69→67) | 끔 (해당 없음) |
+| X3 | 새 표준 로그 3종의 기대값 승인: `button_run` escaped 100%, `nocheck_run` escaped 64%(door_check 해당 없음), `tracking_lost_run` aborted 36%. 손으로 셈한 값이라 생성기로 확인해야 한다 | 승인 전 |
+| X4 | 스캔 기기(LiDAR iPhone·iPad Pro)와 Mac·Xcode를 구할 수 있는지 | 없으면 편집기에서 손으로 그리는 길(시연용) |
+| X5 | 설정 기본값(연타 1초, stale 60초, ack 2초 등). 각 계층 명세가 처음 제안한 값 | 제안값 |
+
+## 요청 처리 결과
+
+`채택`은 그대로 반영한 것, `바꿔 채택`은 취지는 살리되 다른 요청과 맞추느라 모양을 바꾼 것, `안 함`은 반영하지 않은 것이다.
+
+| 요청 | 처리 | 반영 위치 |
+| --- | --- | --- |
+| L1 R1 I2 칸 추가·왼손 좌표 | 채택 | 공통 규칙, I2 |
+| L1 R2 issues level·target·새 code | 채택 (`level`로 이름 통일) | I3 |
+| L1 R3 불 정본을 시나리오로, `title` | `title` 채택. 정본 이동은 미결정 X1, v1은 시나리오 1개 | I3 |
+| L1 R4 `/maps/draft`, `authoring-kit`, `editor` | 채택 | I3 |
+| L1 R5 `editor_state`, L1이 I4를 받음 | 채택 | I3, I4 |
+| L1 R6 `created_at` 서버, `device` 뜻 | 채택 | I3 |
+| L1 R7 설정 키 | 채택 (A·B 키는 `alignment.*`로 통일, L2 R7) | 설정 키 |
+| L2 R1 검사 함수가 code를 돌려줌, C#도 같은 code | 채택 | I3 |
+| L2 R2 severity·zone_unreachable·묶음 `name` | 채택 (`severity` 대신 `level`) | I3, I4 |
+| L2 R2d 시나리오 여럿과 불 위치 충돌 | 미결정 X1, v1은 1개 | I3 |
+| L2 R3 `boot`, `age_ms`, `prev_rtt_ms`, `press_id`, `reason` | 채택 | I5 |
+| L2 R4 `busy`, 교관 강제 닫기, 같은 기기 새 run | 채택 | I11, I12 |
+| L2 R5·R5b sessions v2, 학생 번호 정규화·거르기 | 채택 | I12, I10 |
+| L2 R6 WS abort `reason` | 채택 | I12, I8 |
+| L2 R7 A·B 키는 `mobile_runtime.json` | 채택 | 설정 키 |
+| L2 R8 버전 목록, 맵별 짝, `button_log` | 채택 | I4, I10 |
+| L2 R9 ack는 엔진 반영 뒤 | 채택 | I6 |
+| L2 R10 오류 code | 채택 (+`run_not_cancellable`) | 공통 규칙 |
+| L3 1 `boot`, 중복 키 | 채택 | I5 |
+| L3 2 `age_ms`, `max_press_age_ms` | 채택 | I5 |
+| L3 3 heartbeat `boot`, `uptime_s` | 채택 | I5 |
+| L3 4 heartbeat 응답 `heartbeat_s`, `stay_awake` | 채택 | I5 |
+| L3 5 `BUTTON_TOKENS` 형식, 401 | 채택 | 공통 규칙 |
+| L3 6 지연 시작점 = 뗀 순간 | 채택 | I5 |
+| L3 7 `routed: false`의 `reason` | 채택 | I5 |
+| L3 8 설정 키 | 채택 | 설정 키 |
+| L3 U8 `held_ms`를 판정에 쓰나 | 판정에 씀 (L5 R1) | I7 |
+| L4 R1 Tutorial에서도 버튼 받기 | 안 함. Tutorial을 쓰지 않음(L5) | I14 |
+| L4 R2 ack `reason`, `t`, 다시 온 press_id | 바꿔 채택: `result` 3값 + `reason` + `t` | I6 |
+| L4 R3 Abort에 by·reason | 채택 | I7 |
+| L4 R4 run 취소 API | 채택 | I12 |
+| L4 R5 status `phase` | 채택 | I12, I11 |
+| L4 R6 닫힌 run에 늦게 온 기록 | 채택 (받아 저장) | I12 |
+| L4 R7 훈련 수명 경계 | 채택 (L5 R6과 합쳐 I14) | I14 |
+| L4 R8 Ready의 뜻 | 채택 | I13 |
+| L4 R9 시나리오 `lighting` | 채택 | I3 |
+| L4 R10 zone_graph 다르면 훈련 막기 | 채택 | I4 |
+| L4 R11 학생 번호 정규식을 계약에 | 채택 | I12 |
+| L4 U11 / L5 U5 망 끊김 때 일시정지 | 멈추지 않음, `network.lost_abort_s` 넘으면 중단 (L5 권고) | I8 |
+| L5 R1·R2 `PressId`, `ServerTime`, `HoldSeconds = held_s` | 채택 (Staff는 null) | I7 |
+| L5 R3 버튼 수건은 켜기만 | 채택 | I7 |
+| L5 R4 essential은 `runtime.json` kind별 | 채택 | I7 |
+| L5 R5 `IntentHandled`, ack에 결과 | 채택 | I6, I14 |
+| L5 R6 `IFloorMapSource` + `RunContext` | 채택 (I14) | I14 |
+| L5 R7 RUN_START `checkable_edges` | 채택 | I8 |
+| L5 R8 `held_s`, `server_time` | 채택 | I8 |
+| L5 R9 DOOR_OPEN은 통과 순간 닫힌 문 | 채택 | I8 |
+| L5 R10 새 칸은 선택 | 채택 | 공통 규칙, I8 |
+| L5 R11 `network` 조건 | 채택 | I8 |
+| L5 R12 `IAimSource` 지움 | 채택 | I13 |
+| L5 R13 설정 키 | 채택 | 설정 키 |
+| L6 R1·R2 `/staff/runs/active`, `/staff/buttons` 모양 | 채택 | I11 |
+| L6 R3 `reason`, `device_offline` | 채택 | I5 |
+| L6 R4 ack 기록 | 채택 | I11 |
+| L6 R5 대신 누르기가 `press_id` 돌려줌 | 채택 | I11 |
+| L6 R6 대신 누르기 `held_s: null` | 채택 | I6, I7 |
+| L6 R7 `/staff/devices`에 `kind` | 채택 | I11 |
+| L6 R8·R9 `/staff/ui-config`, `/staff/reports`, 토큰 없는 `/static/*` | 채택 | I11, 공통 규칙 |
+| L6 R10 목록 칸 추가 | 채택 | I10 |
+| L6 R11 상세 모양 | 채택 | I10 |
+| L6 R12 요약 `basis`, `graded_n`, `na_n` | 채택 | I10 |
+| L6 R13 `server_time` | 채택 | 공통 규칙 |
+| L6 Q 대신 누르기를 짝 있는 대상만? | 짝 없어도 됨 | I11 |
