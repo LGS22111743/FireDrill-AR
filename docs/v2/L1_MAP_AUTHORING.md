@@ -556,3 +556,5 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 | R7 설정 키 | A·B 키는 `alignment.min_baseline_m`, `alignment.min_anchor_to_door_m`(`Config/mobile_runtime.json`, 서버도 읽음) | 5.6 |
 
 남은 차이: 없음.
+
+> 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. **X4로 스캔 앱을 직접 빌드하는 길(Mac·Xcode 필요)은 빠졌다.** LiDAR 기기만 있으므로 방 구조를 파일로 내보내는 기존 RoomPlan 앱을 골라 I1로 삼는다. 이 문서의 스캔 앱 빌드 내용(3·4·6절, U1)은 앱 조사 뒤 고친다.

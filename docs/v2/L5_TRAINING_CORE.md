@@ -567,3 +567,5 @@ L5는 L4 없이 시험한다. 폰·버튼·서버가 없어도 된다.
 | 4 | I8·4.7 | L5가 서버 연결 상태를 어디서 받는지 적혀 있지 않다. 지금은 `ServerClient`(`Runtime/Net`)의 `WatchdogChanged`다 | `ServerClient`를 L4가 가지면 I14에 `void SetServerConnected(bool)`을 더한다. L5가 가지면 그대로 쓴다 |
 
 > 12/12: 위에 남은 차이는 INTERFACES v1.1 "v1.1에서 정한 것"에서 모두 정했다. 구현은 INTERFACES를 따른다.
+
+> 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. 이 문서에서 X1~X5를 미결정으로 적은 곳은 그 표를 따른다.

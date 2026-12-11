@@ -22,7 +22,7 @@
 
 | 경계 | 만드는 쪽 → 받는 쪽 | 전송 | 형식 정의 (승인 후 계약 파일) | 상태 |
 | --- | --- | --- | --- | --- |
-| I1 스캔 파일 | 스캔기 → L1 | 파일 | Apple RoomPlan `CapturedStructure` JSON (L1 문서화) | 새로 |
+| I1 스캔 파일 | 스캔기 → L1 | 파일 | 기존 RoomPlan 앱의 내보내기 파일 (L1이 앱 선정, X4) | 새로 |
 | I2 맵 초안 | L1 변환기 → L1 편집기 | JSON | `floor_map_draft.schema.json` | 새로 |
 | I3 맵 올리기·검사 | L1 → L2 | HTTP | `map_bundle.schema.json`, `map_issue` | 새로 |
 | I4 맵 목록·내려받기 | L2 → L1, L4, L6 | HTTP | `map_bundle.schema.json` + `buttons` | 새로 |
@@ -65,7 +65,9 @@
 ## I1 스캔 파일 (스캔기 → L1)
 
 - **기종·형식 (D1)**: Apple RoomPlan(iOS 17 이상)의 여러 방 스캔 결과인 `CapturedStructure`를 JSON으로 저장한 파일이다. LiDAR가 있는 iPhone Pro(12 Pro 이후) 또는 iPad Pro로 찍는다.
-- **스캔 앱**: Apple 예제를 바탕으로 작은 스캔 앱을 빌드해야 하고, Mac과 Xcode가 필요하다. 기기와 Mac을 구할 수 있는지는 L1 미결정 U1이다.
+- **스캔 앱 (X4)**: LiDAR 기기는 있고 Mac은 없다. 그래서 스캔 앱을 직접 빌드하지 않는다. App Store의 기존 앱 중 RoomPlan으로 찍고 방 구조(벽·문·통로, 여러 방을 한 좌표계로)를 파일(JSON 또는 USDZ)로 내보내는 것을 고른다. 고른 앱의 내보내기 형식이 곧 I1이다. 앱 선정은 L1 몫이다(미정).
+  - USDZ만 내보내는 앱이면 변환기가 USD를 읽어야 한다. 개발 PC에서 쓸 수 있는 읽기 방법(휠이 있는 패키지)까지 확인해야 한다.
+  - 조건에 맞는 앱이 없으면 편집기에서 평면도를 손으로 그리는 길(시연용)로 간다.
 - **스캔 규칙**: 방마다 스캔을 끝내도 AR 세션을 끊지 않는다. 그래야 모든 방이 한 좌표계에 놓인다. 긴 복도는 구간을 나눠 스캔한다.
 - **변환기가 반드시 얻어야 하는 것**: 단위 m, 한 좌표계, 벽 선분, 방 윤곽, 문·통로(위치, 폭, 높이, 문짝 유무), 바닥 높이.
 - **아직 모르는 것**: JSON의 실제 키 이름, `dimensions`의 각 값, `transform`의 원점. 첫 실제 스캔 표본으로 확정한다(L1 U2·U3).
@@ -105,7 +107,7 @@
 }
 ```
 
-- **v1 묶음의 시나리오는 1개다.** 지금 `check_scenario`는 맵의 불 구역과 시나리오의 불 구역이 같아야 통과한다. 그래서 여러 시나리오를 두려면 불·NPC 위치의 정본을 시나리오로 옮겨야 한다. 이 변경은 v2로 미룬다(미결정 X1).
+- **v1 묶음의 시나리오는 1개다.** 지금 `check_scenario`는 맵의 불 구역과 시나리오의 불 구역이 같아야 통과한다. 그래서 여러 시나리오를 두려면 불·NPC 위치의 정본을 시나리오로 옮겨야 한다. 이 변경은 v2로 미룬다(결정 X1).
 - **시나리오에 선택 칸 두 개를 더한다.**
   - `title`: 한국어 표시 이름
   - `lighting: {mode: "day" | "night", camera_brightness}`: 없으면 폰 설정 `night.*`를 쓴다
@@ -286,7 +288,7 @@ readonly struct Intent {
   - `pending`은 재계산이 아직 안 끝난 것이다. 평가(finish)가 없는 run은 `server_check`가 `null`이다.
   - finish 응답은 이 재계산을 기다리지 않는다.
 - 레포트 문장(`POST /runs/{rid}/report`, LLM)은 그대로 둔다. LLM은 문장만 쓰고 점수는 만들지 않는다.
-- **평가 규칙 변화 (D2)**: door_check만 바뀐다. `checkable: false`인 DOOR_OPEN을 빼고 센다. `Evaluator.cs`, `ref_eval.py`, `evaluation.json`을 함께 고친다. extinguish는 `mvp_only`라 지금처럼 해당 없음이다(미결정 X2).
+- **평가 규칙 변화 (D2)**: door_check만 바뀐다. `checkable: false`인 DOOR_OPEN을 빼고 센다. `Evaluator.cs`, `ref_eval.py`, `evaluation.json`을 함께 고친다. extinguish는 `mvp_only`라 지금처럼 해당 없음이다(결정 X2).
 
 ## I10 레포트 조회 (L2 → L6)
 
@@ -441,15 +443,27 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | `night.*` | `Config/mobile_runtime.json` | 밤 연출 기본값, 카메라 밝기 하한 | L4 |
 | `web.*` | 서버 (`/staff/ui-config`) | 교관 화면 갱신 주기, 경고 기준 | L6 |
 
-## 미결정 (사람이 정함)
+## 결정 X1~X5 (12/12 사용자 결정)
 
-| # | 내용 | 지금 임시 |
+| # | 내용 | 결정 |
 | --- | --- | --- |
-| X1 | 여러 시나리오를 한 맵에: 불·NPC 위치 정본을 시나리오로 옮길지 | v1은 묶음당 시나리오 1개 |
-| X2 | extinguish 항목을 켤지 (`mvp_only` 해제). 켜면 기존 기대값이 바뀐다(100→95, 6→10, 69→67) | 끔 (해당 없음) |
-| X3 | 새 표준 로그 3종의 기대값 승인: `button_run` escaped 100%, `nocheck_run` escaped 64%(door_check 해당 없음), `tracking_lost_run` aborted 36%. 손으로 셈한 값이라 생성기로 확인해야 한다 | 승인 전 |
-| X4 | 스캔 기기(LiDAR iPhone·iPad Pro)와 Mac·Xcode를 구할 수 있는지 | 없으면 편집기에서 손으로 그리는 길(시연용) |
-| X5 | 설정 기본값(연타 1초, stale 60초, ack 2초 등). 각 계층 명세가 처음 제안한 값 | 제안값 |
+| X1 | 한 맵에 시나리오 여러 개 | **1개로 시작.** v1 묶음은 시나리오 1개. 불 위치를 바꾸려면 맵 새 버전을 올린다. 불·NPC 위치 기준을 시나리오로 옮기는 일은 v2로 미룬다 |
+| X2 | extinguish 항목을 켤지 (`mvp_only` 해제) | **끈다.** 지금처럼 해당 없음. 기존 표준 로그 3종의 기대값은 바뀌지 않는다 |
+| X3 | 새 표준 로그 3종의 기대값 | **생성 후 승인.** 구현 때 `gen_golden.py`로 만들어 실제 값을 확인한 뒤 사람이 승인한다. 손 계산 참고값: `button_run` escaped 100%, `nocheck_run` escaped 64%, `tracking_lost_run` aborted 36% |
+| X4 | 스캔 기기와 Mac·Xcode | **LiDAR 기기만 있다.** Mac이 없어 스캔 앱을 빌드하지 않는다. RoomPlan을 쓰는 **기존 앱** 중 방 구조(벽·문·통로)를 파일로 내보내는 것을 골라 I1로 삼는다. 앱과 형식은 L1이 조사해 정한다(아래 I1) |
+| X5 | 설정 기본값 | **제안값대로 시작**하고 현장 시험 뒤 조정한다. 값은 아래 표 |
+
+**X5 기본값**
+
+| 키 | 값 | 키 | 값 |
+| --- | --- | --- | --- |
+| `buttons.debounce_s` | 1.0 | `runs.stale_s` | 60 |
+| `buttons.heartbeat_s` | 30 | `participant.max_grade` / `max_class` / `max_number` | 3 / 20 / 60 |
+| `buttons.max_press_age_ms` | 3000 | `tracking.lost_grace_s` | 3 |
+| `buttons.ack_timeout_s` | 2.0 | `network.lost_abort_s` | 30 (`runs.stale_s`보다 짧게) |
+| `buttons.max_latency_ms` | 500 | `interact.button_handle_min_hold_s` | 0.5 (PC 손잡이 확인과 같음) |
+
+나머지 키는 각 계층 명세서의 제안값을 기본값으로 쓴다.
 
 ## 요청 처리 결과
 
@@ -459,14 +473,14 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | --- | --- | --- |
 | L1 R1 I2 칸 추가·왼손 좌표 | 채택 | 공통 규칙, I2 |
 | L1 R2 issues level·target·새 code | 채택 (`level`로 이름 통일) | I3 |
-| L1 R3 불 정본을 시나리오로, `title` | `title` 채택. 정본 이동은 미결정 X1, v1은 시나리오 1개 | I3 |
+| L1 R3 불 정본을 시나리오로, `title` | `title` 채택. 정본 이동은 결정 X1, v1은 시나리오 1개 | I3 |
 | L1 R4 `/maps/draft`, `authoring-kit`, `editor` | 채택 | I3 |
 | L1 R5 `editor_state`, L1이 I4를 받음 | 채택 | I3, I4 |
 | L1 R6 `created_at` 서버, `device` 뜻 | 채택 | I3 |
 | L1 R7 설정 키 | 채택 (A·B 키는 `alignment.*`로 통일, L2 R7) | 설정 키 |
 | L2 R1 검사 함수가 code를 돌려줌, C#도 같은 code | 채택 | I3 |
 | L2 R2 severity·zone_unreachable·묶음 `name` | 채택 (`severity` 대신 `level`) | I3, I4 |
-| L2 R2d 시나리오 여럿과 불 위치 충돌 | 미결정 X1, v1은 1개 | I3 |
+| L2 R2d 시나리오 여럿과 불 위치 충돌 | 결정 X1, v1은 1개 | I3 |
 | L2 R3 `boot`, `age_ms`, `prev_rtt_ms`, `press_id`, `reason` | 채택 | I5 |
 | L2 R4 `busy`, 교관 강제 닫기, 같은 기기 새 run | 채택 | I11, I12 |
 | L2 R5·R5b sessions v2, 학생 번호 정규화·거르기 | 채택 | I12, I10 |
