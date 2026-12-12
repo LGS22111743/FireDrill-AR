@@ -62,6 +62,8 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
 
     app = FastAPI(title="FireDrill-AR server", version="2")
     app.state.settings, app.state.engine, app.state.relay, app.state.hub = settings, engine, relay, hub
+    iot_router = create_iot_router(settings, engine, hub)
+    app.include_router(iot_router)
 
     # ---- errors: always {"error": {"code", "message"}} ----------------------
 
@@ -249,6 +251,8 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
                     msg = json.loads(raw)
                     if isinstance(msg, dict) and msg.get("type") == "status":
                         hub.update(device_id, api.WsStatus.model_validate(msg))
+                    elif isinstance(msg, dict) and msg.get("type") == "object_used_ack":
+                        acknowledge(iot_router.state, str(msg.get("ack_id", "")), bool(msg.get("accepted", True)))
                 except (json.JSONDecodeError, ValidationError) as e:
                     log.info("ignored bad ws message from %s: %s", device_id, str(e)[:200])
         except WebSocketDisconnect:
