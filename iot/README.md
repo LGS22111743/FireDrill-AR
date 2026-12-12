@@ -31,10 +31,10 @@ The button press is relayed to the assigned device as a WebSocket `object_used` 
 
 ## L3 firmware
 
-1. Install ESP32 board support and ArduinoJson.
+1. Install ESP32 board support and **ArduinoJson 7** (the sketch uses the `JsonDocument` API).
 2. Copy `secrets.example.h` to `secrets.h` and fill in Wi-Fi, server URL, button ID and token.
 3. Select an ESP32-C3 board and compile `FireDrillButton.ino`.
-4. Connect a normally-open momentary switch between GPIO 9 and GND (change BUTTON_PIN if your board uses another safe GPIO).
+4. Connect a normally-open momentary switch between GPIO 4 and GND (change `BUTTON_PIN` to a safe, non-strapping GPIO for your exact board).
 5. Ensure the server is reachable from the Wi-Fi network.
 
 The firmware sends heartbeat and press messages over HTTP. It uses a per-boot identifier and monotonically increasing sequence number. A physical board test is still required.
