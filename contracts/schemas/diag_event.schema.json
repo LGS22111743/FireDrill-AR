@@ -33,7 +33,7 @@
     "session": { "type": "string", "minLength": 1, "description": "Local start time yyyyMMdd-HHmmss (-2, -3, ... when that file already exists); also the file name." },
     "seq": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... in file order." },
     "t_s": { "$ref": "#/$defs/nonneg", "description": "Seconds since the app started (monotonic)." },
-    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark", "lens_fit"] },
+    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark", "lens_fit", "abort"] },
     "data": { "type": "object" }
   },
   "allOf": [
@@ -130,6 +130,14 @@
         "properties": { "start_mm": { "type": "number", "description": "Case value (mobile_lens.lens_separation_mm) clamped into lens_fit.min_mm..max_mm." },
           "end_mm": { "type": "number", "description": "This wearer's separation (not saved)." },
           "took_s": { "$ref": "#/$defs/nonneg" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "abort" } } },
+      "then": { "properties": { "data": { "required": ["source", "result", "step", "flow"],
+        "properties": { "source": { "enum": ["key"], "description": "What opened it (L4 4.4; instructor, network and tracking come with stage 3)." },
+          "result": { "enum": ["open", "continue", "stop"] },
+          "step": { "enum": ["off", "put_on", "lens_fit", "standing", "door_check", "briefing", "done"] },
+          "flow": { "type": ["string", "null"] } } } } }
     }
   ]
 }

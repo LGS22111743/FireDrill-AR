@@ -250,13 +250,14 @@ namespace FireDrill.Platform.Mobile
             _outlines.SetActive(false);
         }
 
-        /// <summary>Either volume key held for abort_hold_s aborts (모바일 명세 5.3), in every state.</summary>
+        /// <summary>Volume − held abort_hold_s opens the abort confirmation, in every state (L4 4.4,
+        /// MobilePlatform.Abort.cs).</summary>
         private void BuildVolumeAbort()
         {
             _hub = VolumeKeyHub.Get(_input.CaptureVolumeKeys);
             _abort = gameObject.AddComponent<VolumeAbort>();
             _abort.Init(_hub, _input);
-            _abort.LongPressed += () => Raise(new Intent(IntentKind.Abort));
+            _abort.LongPressed += OnAbortHold;
         }
 
         private void OnFrame(ARCameraFrameEventArgs args)
@@ -294,6 +295,7 @@ namespace FireDrill.Platform.Mobile
         private void Update()
         {
             _touchSpray = false;
+            UpdateEnd();
             UpdateCaseTouch();
             UpdateWearUi();
             if (_cfg.Handheld.TouchControls && !Wearing) UpdateAbortButton();

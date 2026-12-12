@@ -506,7 +506,7 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual(WearStep.Briefing, mobile.WearStep);
             yield return null;
             yield return null;
-            StringAssert.Contains("볼륨 버튼을 2초", mobile.WearPrompt);
+            StringAssert.Contains("볼륨 − 를 2초", mobile.WearPrompt);
             Assert.AreEqual(FlowState.Calibration, boot.Flow.State);
             mobile.WearConfirm();
             Assert.AreEqual(WearStep.Done, mobile.WearStep);
@@ -734,13 +734,15 @@ namespace FireDrill.Tests.Mobile
         }
 
         /// <summary>Volume + held <paramref name="holdMs"/> with the clock running while it is down (long-press steps).</summary>
-        private IEnumerator HoldUp(FakeVolumeKeys keys, long holdMs)
+        private IEnumerator HoldUp(FakeVolumeKeys keys, long holdMs) => Hold(keys, VolumeKey.Up, holdMs);
+
+        private IEnumerator Hold(FakeVolumeKeys keys, VolumeKey key, long holdMs)
         {
-            keys.Push(VolumeKey.Up, true, _keyMs);
+            keys.Push(key, true, _keyMs);
             keys.NowMs = _keyMs + holdMs;
             yield return null;
             yield return null;
-            keys.Push(VolumeKey.Up, false, _keyMs + holdMs);
+            keys.Push(key, false, _keyMs + holdMs);
             _keyMs += holdMs + 500;
             keys.NowMs = _keyMs;
             yield return null;
@@ -852,6 +854,198 @@ namespace FireDrill.Tests.Mobile
             for (int i = 0; i < 5; i++) yield return null;
             Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons);
             Assert.AreEqual(FlowState.Tutorial, boot.Flow.State);
+        }
+
+        // ---- one way out (L4 4.4): volume − held → confirm → end screen → menu ------------------------------------
+
+        /// <summary>A fake touchscreen that reaches the platform in batch runs (no focused Game view).</summary>
+        private static IEnumerator WithTouchscreen(Func<UnityEngine.InputSystem.Touchscreen, IEnumerator> body)
+        {
+            var restore = Object.Instantiate(UnityEngine.InputSystem.InputSystem.settings);
+            var focusFree = Object.Instantiate(restore);
+            focusFree.editorInputBehaviorInPlayMode =
+                UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            focusFree.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            UnityEngine.InputSystem.InputSystem.settings = focusFree;
+            var ts = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+            ts.MakeCurrent();
+            try { yield return body(ts); }
+            finally
+            {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(ts);
+                UnityEngine.InputSystem.InputSystem.settings = restore;
+                if (focusFree != null) Object.Destroy(focusFree);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_Abort_VolumeDownHeld_ConfirmGoesOnOrStops_EndScreenThenMenu()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            yield return WithTouchscreen(ts => AbortFlow(keys, ts));
+        }
+
+        private IEnumerator AbortFlow(FakeVolumeKeys keys, UnityEngine.InputSystem.Touchscreen ts)
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+            int menus = 0;
+            mobile.GoToMenu = () => menus++;
+            boot.Mobile.End.TouchUnlockS = 0.5f;
+            long hold = (long)(mobile.InputConfig.AbortHoldS * 1000) + 300;
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing();
+            fake.Camera = At(boot, 6f, 13f);
+
+            // PutOn: volume − held opens the confirmation and pauses; volume + goes on where it was.
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen);
+            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.Instructor) != 0, "paused while asking (I14 AbortConfirm later)");
+            StringAssert.Contains("멈출까요", mobile.WearPrompt);
+            Assert.AreEqual(WearStep.PutOn, mobile.WearStep);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons & PauseReason.Instructor, "the confirmation's pause is released");
+            Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "volume + answered the question, not the step");
+            Assert.IsTrue(mobile.Wearing);
+
+            // Volume + held is never an abort (it is the lens fit's "looks single" and the spray key).
+            yield return Hold(keys, VolumeKey.Up, hold);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+
+            // LensFit: same, the separation is untouched by the answer.
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            float mm = mobile.LensFitting.ValueMm;
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen);
+            Assert.AreEqual(mm, mobile.LensFitting.ValueMm, 1e-4f, "the hold did not narrow the lenses");
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(mm, mobile.LensFitting.ValueMm, 1e-4f);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            yield return HoldUp(keys, 1200);
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            yield return Press(keys, VolumeKey.Up, 200);
+            yield return Press(keys, VolumeKey.Up, 200);
+            yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
+
+            // Training: stop. The run aborts by abort_by, the end screen stays worn until it unlocks.
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen);
+            Assert.IsFalse(mobile.InputEnabled, "paused while asking");
+            yield return Press(keys, VolumeKey.Down, 200);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+            Assert.AreEqual(FlowState.Aborted, boot.Flow.State);
+            Assert.IsTrue(mobile.EndShown);
+            Assert.IsTrue(mobile.Wearing, "the end screen shows in the case");
+            yield return null;
+            StringAssert.Contains("멈췄습니다", mobile.WearPrompt);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(0, menus, "nothing leaves before end.touch_unlock_s");
+            Assert.IsTrue(mobile.Wearing);
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return null;
+            StringAssert.Contains("메뉴로", mobile.WearPrompt);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.AreEqual(1, menus, "a touch after the unlock leaves for the menu");
+            Assert.IsFalse(mobile.Wearing);
+            if (mobile.DiagPath != null)
+            {
+                var results = DiagLines(mobile).Where(l => (string)l["type"] == "abort").Select(l => (string)l["data"]["result"]).ToList();
+                CollectionAssert.AreEqual(new[] { "open", "continue", "open", "continue", "open", "stop" }, results);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_Abort_DuringLensTuning_LeavesWithoutSaving()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+            int menus = 0;
+            mobile.GoToMenu = () => menus++;
+            boot.Mobile.End.TouchUnlockS = 0.2f;
+            long hold = (long)(mobile.InputConfig.AbortHoldS * 1000) + 300;
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing(tuneLens: true);
+            var tuning = mobile.LensTuning;
+            Assert.IsTrue(tuning.Active);
+            int saved = 0;
+            tuning.Saved += _ => saved++;
+            float scale = tuning.Value(0);
+
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen, "volume − held asks, it does not save (it used to)");
+            Assert.IsTrue(tuning.Active);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+            Assert.AreEqual(scale, tuning.Value(0), 1e-6f, "the answer was not a +");
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(scale + mobile.Lens.Config.Calibration.Steps.Scale, tuning.Value(0), 1e-5f, "keys tune again");
+            yield return HoldUp(keys, 1200);
+            Assert.AreEqual(1, tuning.Index, "volume + held: next value");
+
+            yield return Hold(keys, VolumeKey.Down, hold);
+            yield return Hold(keys, VolumeKey.Down, hold); // held again: stop
+            Assert.IsFalse(tuning.Active);
+            Assert.AreEqual(0, saved);
+            Assert.IsTrue(mobile.EndShown);
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(1, menus, "volume + on the unlocked end screen leaves for the menu");
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_AlignmentLostWorn_TouchAfterUnlock_TakesTheLensViewOff()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            yield return WithTouchscreen(ts => AlignLostFlow(ts));
+        }
+
+        private IEnumerator AlignLostFlow(UnityEngine.InputSystem.Touchscreen ts)
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+            boot.Mobile.End.TouchUnlockS = 0.5f;
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing();
+            fake.Camera = At(boot, 6f, 13f);
+            mobile.WearConfirm();
+            mobile.LensFitDone();
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            mobile.WearConfirm();
+            Assert.IsTrue(mobile.TrackedSpace.Aligned);
+
+            fake.Tracking = false;
+            yield return null;
+            yield return null;
+            fake.Camera = At(boot, 7f, 13f); // 1 m during the loss: the map no longer sits on the floor
+            fake.Tracking = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(WearStep.Off, mobile.WearStep);
+            Assert.IsTrue(mobile.Wearing);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.IsTrue(mobile.Wearing, "pushing the phone out of the case does not count yet");
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return null;
+            StringAssert.Contains("화면을 누른 뒤", mobile.WearPrompt);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.IsFalse(mobile.Wearing, "after the unlock a touch is the instructor taking the phone out");
+            Assert.IsFalse(mobile.EndShown, "no run ended: back to A/B, not the menu");
         }
     }
 }

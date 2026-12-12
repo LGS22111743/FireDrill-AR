@@ -17,6 +17,9 @@
   "tracking": {
     "max_regain_jump_m": 0.5
   },
+  "end": {
+    "touch_unlock_s": 3.0
+  },
   "lens_fit": {
     "step_mm": 0.5,
     "min_mm": 54.0,

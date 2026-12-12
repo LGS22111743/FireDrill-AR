@@ -32,6 +32,16 @@ namespace FireDrill.Runtime
         /// <summary>Per-wearer lens separation after putting on the case (L4 4.2 step 8). Null: no LensFit step.</summary>
         public LensFitSettings LensFit { get; set; }
 
+        /// <summary>End and alignment-lost screens (L4 4.4). Null: 3 s.</summary>
+        public EndSettings End { get; set; }
+
+        public sealed class EndSettings
+        {
+            /// <summary>A touch (or, on the end screen, a short volume +) leaves only after this long, so pushing the
+            /// phone into or out of the case does not leave by accident.</summary>
+            public float TouchUnlockS { get; set; }
+        }
+
         public sealed class LensFitSettings
         {
             /// <summary>One short volume press changes lens_separation_mm by this much.</summary>

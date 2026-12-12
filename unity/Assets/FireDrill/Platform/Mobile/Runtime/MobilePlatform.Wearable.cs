@@ -137,7 +137,8 @@ namespace FireDrill.Platform.Mobile
                 _lens = LensCompositor.Create(_camera, _lensCfg);
                 _lens.transform.SetParent(transform, false);
                 _calibration = _lens.gameObject.AddComponent<LensCalibration>();
-                _calibration.Init(_lens, _hub, _abort);
+                _calibration.Init(_lens, _hub);
+                _calibration.KeysBlocked = () => _confirming || EndShown;
             }
             else _lens.enabled = true;
             _keyUp.Cancel();
@@ -163,6 +164,8 @@ namespace FireDrill.Platform.Mobile
         /// <summary>Short VOL+ while worn: the current step is confirmed.</summary>
         public void WearConfirm()
         {
+            if (_confirming) { ContinueFromConfirm(); return; }
+            if (EndKey()) return;
             if (!Wearing || _calibration.Active || !SessionTracking) return;
             switch (WearStep)
             {
@@ -187,10 +190,12 @@ namespace FireDrill.Platform.Mobile
             }
         }
 
-        /// <summary>Short VOL− while worn: the outline did not match (realign), or back out of the other steps.</summary>
+        /// <summary>Short VOL− while worn: narrower lens, or the outline did not match (realign). No step goes back to
+        /// the instructor's view: the only way out is volume − held (abort confirmation, L4 4.4).</summary>
         public void WearReject()
         {
-            if (!Wearing || _calibration.Active) return;
+            if (_confirming) { StopFromConfirm(); return; }
+            if (!Wearing || _calibration.Active || EndShown) return;
             if (WearStep == WearStep.LensFit) { NudgeLensFit(-1); return; }
             if (WearStep == WearStep.DoorCheck)
             {
@@ -202,7 +207,6 @@ namespace FireDrill.Platform.Mobile
                 Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the worn door check");
                 StopWearing("door outline did not match");
             }
-            else if (WearStep != WearStep.Done && WearStep != WearStep.Off) StopWearing("instructor backed out (VOL−)");
         }
 
         private void ConfirmPlacement(string why)
@@ -284,11 +288,13 @@ namespace FireDrill.Platform.Mobile
 
         private void OnWearKey(VolumeKeyEvent e)
         {
-            if (!Wearing || _calibration.Active) { _keyUp.Cancel(); _keyDown.Cancel(); return; }
+            // The confirmation and the end screen take keys in every state, worn or not, lens tuning included.
+            bool keysOwned = _confirming || EndShown;
+            if (!keysOwned && (!Wearing || _calibration.Active)) { _keyUp.Cancel(); _keyDown.Cancel(); return; }
             var d = e.Key == VolumeKey.Up ? _keyUp : _keyDown;
             if (e.Pressed) { d.Press(e.TimeMs); return; }
             if (d.Release(e.TimeMs) != PressResult.Short) return; // long holds belong to the abort
-            if (e.Key == VolumeKey.Up && ExtinguisherInHand && WearStep == WearStep.Done) return; // that press sprayed
+            if (!keysOwned && e.Key == VolumeKey.Up && ExtinguisherInHand && WearStep == WearStep.Done) return; // sprayed
             if (e.Key == VolumeKey.Up) WearConfirm();
             else WearReject();
         }
@@ -298,7 +304,8 @@ namespace FireDrill.Platform.Mobile
 
         /// <summary>Worn, in training: volume + is held down (I13 SprayHeld; Bootstrap sprays only with an
         /// extinguisher in hand).</summary>
-        private bool KeySprayHeld => _wearable && Wearing && WearStep == WearStep.Done && InputEnabled && _keyUp != null && _keyUp.Down;
+        private bool KeySprayHeld => _wearable && Wearing && WearStep == WearStep.Done && InputEnabled && !_confirming &&
+                                     !EndShown && _keyUp != null && _keyUp.Down;
 
         // ---- touch, gaze and the worn prompt ---------------------------------------------------------------------
 
@@ -306,13 +313,15 @@ namespace FireDrill.Platform.Mobile
         /// (LensCompositor routes no touch into the UI texture). 12/08: pushing the phone into the case pressed the
         /// screen, which used to mean "out of the case" and switched the lens view off after 1.6–2 s. A touch that
         /// began while worn stays swallowed until it is released, so its release is no floor or object tap either.
-        /// The way out of the case is the abort path (volume − held) or the end screen.</summary>
+        /// The way out of the case is the abort path (volume − held), the end screen, or the alignment-lost screen
+        /// (a touch after end.touch_unlock_s, MobilePlatform.Abort.cs).</summary>
         private void UpdateCaseTouch()
         {
             var touch = Touchscreen.current?.primaryTouch;
             if (touch == null) { _swallowTouch = false; return; }
             if (_swallowTouch && !touch.press.isPressed && !touch.press.wasReleasedThisFrame) _swallowTouch = false;
             if (!Wearing || !(touch.press.wasPressedThisFrame || touch.press.isPressed)) return;
+            if (touch.press.wasPressedThisFrame && TouchLeaves()) { _swallowTouch = true; return; } // end / align-lost
             if (touch.press.wasPressedThisFrame)
             {
                 IgnoredTouches++;
@@ -339,12 +348,15 @@ namespace FireDrill.Platform.Mobile
                     _gaze.Selected += (index, source) => Debug.Log($"[FireDrill] mobile choice {index + 1} by {source}");
                 }
             }
-            if (_gaze != null) _gaze.InputEnabled = Wearing && InputEnabled && WearStep == WearStep.Done;
+            if (_gaze != null) _gaze.InputEnabled = Wearing && InputEnabled && WearStep == WearStep.Done && !_confirming && !EndShown;
 
-            string text = !Wearing || _calibration.Active ? ""
+            // The confirmation and the end screen show handheld too (the instructor may hold the phone).
+            string text = _confirming ? AbortPrompt()
+                        : EndShown ? EndPrompt()
+                        : !Wearing || _calibration.Active ? ""
                         : !_space.Tracking && (_space.Aligned || _placed) ? HoldStillPrompt
                         : PromptFor(WearStep);
-            _promptBox.EnableInClassList("wear-prompt--low", _walkCheck && WearStep == WearStep.Done);
+            _promptBox.EnableInClassList("wear-prompt--low", !_confirming && (EndShown || _walkCheck && WearStep == WearStep.Done));
             UiPanel.Show(_promptBox, text.Length > 0);
             if (_promptText.text != text) _promptText.text = text;
         }
@@ -357,7 +369,7 @@ namespace FireDrill.Platform.Mobile
             switch (step)
             {
                 case WearStep.PutOn:
-                    return "케이스를 머리에 쓰고 편하게 서세요.\n다 쓰면 교관이 볼륨 + 를 짧게 누릅니다.\n(볼륨 − : 다시 교관 화면으로)";
+                    return "케이스를 머리에 쓰고 편하게 서세요.\n다 쓰면 교관이 볼륨 + 를 짧게 누릅니다.";
                 case WearStep.LensFit:
                     return "렌즈 간격 맞추기\n격자가 하나로 겹쳐 보이게 맞추세요.\n" +
                            $"볼륨 + 짧게: 넓게 · 볼륨 − 짧게: 좁게 (지금 {_fit.ValueMm:0.0} mm)\n" +
@@ -369,12 +381,13 @@ namespace FireDrill.Platform.Mobile
                 case WearStep.Briefing:
                     return "훈련 안내\n곧 화재가 나고 화면에 연기가 찹니다. 대응이 늦으면 실패 장면이 나오고 훈련이 끝납니다.\n" +
                            "천천히 걸으세요. 교관이 옆에서 함께 걷습니다.\n" +
-                           $"어지럽거나 불편하면 볼륨 버튼을 {_input.AbortHoldS:0.#}초 누르면 바로 멈춥니다.\n" +
+                           $"어지럽거나 불편하면 볼륨 − 를 {_input.AbortHoldS:0.#}초 누르세요. 멈출지 묻습니다.\n" +
                            "교관이 확인하면 볼륨 + 를 짧게 누릅니다.";
                 case WearStep.Done:
                     return _walkCheck ? WalkCheckPrompt() : "";
                 case WearStep.Off:
                     return _space.Aligned || _placed ? ""
+                        : AlignLostUnlocked ? "위치가 어긋났습니다. 제자리에 멈추세요.\n교관이 케이스를 벗기고 화면을 누른 뒤 A·B를 다시 짚습니다."
                         : "위치가 어긋났습니다. 제자리에 멈추세요.\n교관이 케이스를 벗기고 A·B를 다시 짚습니다.";
                 default:
                     return "";
@@ -400,7 +413,7 @@ namespace FireDrill.Platform.Mobile
         {
             GUI.Box(new Rect(10, 10, w - 20, 90),
                 "A·B 정렬 완료. '착용'을 누른 뒤 폰을 천천히 머리 케이스에 넣으세요 (화면은 그대로 두고).\n" +
-                "착용 중: 볼륨 + 짧게 = 다음 단계, 볼륨 − 짧게 = 이 화면으로, 볼륨 키 길게 = 멈추기");
+                "착용 중: 볼륨 + 짧게 = 다음 단계, 볼륨 − 길게 = 멈출지 묻기 (멈추면 메뉴로)");
             if (GUI.Button(WearRect, "착용")) BeginWearing();
             if (GUI.Button(TuneRect, "렌즈 조정 후 착용")) BeginWearing(tuneLens: true);
             if (GUI.Button(RealignRect, "A·B 다시 짚기"))

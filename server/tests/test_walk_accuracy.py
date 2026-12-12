@@ -47,6 +47,9 @@ def test_line_types_after_hand_removal(validator):
     assert not errors(validator, fit)
     assert errors(validator, {**fit, "data": {"start_mm": 63.0}}), "end and time are required"
     assert not errors(validator, {**base, "type": "wear", "data": {"step": "lens_fit"}})
+    stop = {**base, "type": "abort", "data": {"source": "key", "result": "stop", "step": "done", "flow": "Fire"}}
+    assert not errors(validator, stop)
+    assert errors(validator, {**stop, "data": {**stop["data"], "result": "maybe"}})
     assert errors(validator, {**base, "type": "mark", "data": {"index": 1}}), "a mark carries the pose"
     assert errors(validator, {**base, "type": "unknown", "data": {}})
 
