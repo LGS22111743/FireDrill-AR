@@ -6,7 +6,7 @@
 // L3 IoT button firmware for ESP32-C3.
 // Wire a normally-open momentary push button between BUTTON_PIN and GND.
 #ifndef BUTTON_PIN
-#define BUTTON_PIN 9
+#define BUTTON_PIN 4
 #endif
 
 static const unsigned long DEBOUNCE_MS = 45;
@@ -65,7 +65,7 @@ void sendPress() {
 
 void setup() {
   pinMode(BUTTON_PIN, INPUT_PULLUP);
-  bootId = String((uint32_t)ESP.getEfuseMac(), HEX) + "-" + String(millis(), HEX);
+  bootId = WiFi.macAddress() + "-" + String(millis(), HEX);
   connectWifi();
 }
 
