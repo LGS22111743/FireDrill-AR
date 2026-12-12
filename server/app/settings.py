@@ -39,6 +39,28 @@ class Settings(BaseSettings):
 
     ws_ping_interval_s: float = 2.0
 
+    # L2/L3 physical button transport.
+    button_tokens_raw: str = ""
+    button_debounce_s: float = 1.0
+    button_heartbeat_s: float = 30.0
+    button_max_press_age_ms: int = 3000
+    button_ack_timeout_s: float = 2.0
+    button_max_latency_ms: int = 500
+
+    @cached_property
+    def button_tokens(self) -> dict[str, str]:
+        """token -> button_id"""
+        out: dict[str, str] = {}
+        for pair in self.button_tokens_raw.split(","):
+            pair = pair.strip()
+            if not pair:
+                continue
+            button, sep, token = pair.partition(":")
+            if not sep or not button.strip() or not token.strip():
+                raise ValueError(f"BUTTON_TOKENS entry must be button_id:token, got {pair!r}")
+            out[token.strip()] = button.strip()
+        return out
+
     config_dir: Path = REPO_DIR / "unity" / "Assets" / "FireDrill" / "Config"
     prompts_dir: Path = SERVER_DIR / "prompts"
     static_dir: Path = SERVER_DIR / "app" / "static"
