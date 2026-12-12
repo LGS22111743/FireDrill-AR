@@ -22,8 +22,6 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual(1, lens.SchemaVersion);
             Assert.Greater(lens.Scale, 0f);
             var input = MobileConfigFiles.LoadInput(ConfigDir);
-            Assert.AreEqual(0.15f, input.HandleCheckRadiusM, 1e-6);
-            Assert.AreEqual(0.5f, input.HandleHoldS, 1e-6);
             Assert.AreEqual(1.5f, input.GazeDwellS, 1e-6);
             Assert.AreEqual("trainee", input.AbortBy);
         }

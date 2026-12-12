@@ -42,9 +42,6 @@ namespace FireDrill.Runtime
             public bool Enabled { get; set; }
             /// <summary>One walking sample (pose, tracking, alignment, walked distance) this often (s).</summary>
             public float SampleIntervalS { get; set; }
-            /// <summary>One hand sample (finger ratios, hand size, palm distance to the nearest object) this often while a
-            /// hand is seen during training (s), to tune mobile_input.hand_interaction on the phone.</summary>
-            public float HandSampleIntervalS { get; set; }
             /// <summary>Head sway smaller than this is not walked distance (m). Jumps use door_crossing max_step_m /
             /// max_speed_mps.</summary>
             public float WalkMinStepM { get; set; }

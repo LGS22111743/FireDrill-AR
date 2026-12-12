@@ -28,9 +28,9 @@ namespace FireDrill.Platform.Mobile
     }
 
     /// <summary>Head-case mode (mobile_runtime.wearable): the lens composite (5.1), the wearing checks driven by short
-    /// volume-key presses because the screen cannot be touched in the case, gaze (and later hand) dialogue choices (6),
-    /// worn text hints, and the case mount offset from mobile_lens.json (6.2). Touching the screen while worn means the
-    /// phone is out of the case: the view goes back to the instructor's handheld view.</summary>
+    /// volume-key presses because the screen cannot be touched in the case, gaze dialogue choices (dwell or short
+    /// volume +), volume + held = spray, worn text hints, and the case mount offset from mobile_lens.json (6.2).
+    /// Touches while worn are dropped (v2 L4 4.3).</summary>
     public sealed partial class MobilePlatform : IPlatformTextHints
     {
         /// <summary>Above UiRoot (5) and the report (10).</summary>
@@ -75,7 +75,7 @@ namespace FireDrill.Platform.Mobile
         public string WearPrompt => _promptText != null && UiPanel.Shown(_promptBox) ? _promptText.text : "";
         public float MountOffsetM => _wearable ? _lensCfg.MountOffsetM : _cfg.Rig.MountOffsetM;
 
-        /// <summary>Worn: hand and gaze hints. In the hand: touch hints.</summary>
+        /// <summary>Worn: button, volume-key and gaze hints. In the hand: touch hints.</summary>
         public IReadOnlyList<List<string>> TextReplace => Wearing ? _cfg.Wearable?.TextReplace : _cfg.Handheld?.TextReplace;
 
         private void InitWearable(PlatformContext ctx)
@@ -166,6 +166,7 @@ namespace FireDrill.Platform.Mobile
                     NextWearStep();
                     break;
                 case WearStep.Done:
+                    if (_gaze != null && _gaze.KeyPressed()) break; // a dialogue choice under the screen centre
                     Mark(); // walk check only (MobilePlatform.Diag.cs)
                     break;
             }
@@ -236,9 +237,17 @@ namespace FireDrill.Platform.Mobile
             var d = e.Key == VolumeKey.Up ? _keyUp : _keyDown;
             if (e.Pressed) { d.Press(e.TimeMs); return; }
             if (d.Release(e.TimeMs) != PressResult.Short) return; // long holds belong to the abort
+            if (e.Key == VolumeKey.Up && ExtinguisherInHand && WearStep == WearStep.Done) return; // that press sprayed
             if (e.Key == VolumeKey.Up) WearConfirm();
             else WearReject();
         }
+
+        /// <summary>The trainee holds the extinguisher (then volume + is the spray key only, L4 4.3).</summary>
+        private bool ExtinguisherInHand => _boot != null && _boot.Items != null && _boot.Items.Inventory.HandKind == "extinguisher";
+
+        /// <summary>Worn, in training: volume + is held down (I13 SprayHeld; Bootstrap sprays only with an
+        /// extinguisher in hand).</summary>
+        private bool KeySprayHeld => _wearable && Wearing && WearStep == WearStep.Done && InputEnabled && _keyUp != null && _keyUp.Down;
 
         // ---- touch, gaze and the worn prompt ---------------------------------------------------------------------
 

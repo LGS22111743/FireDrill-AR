@@ -16,10 +16,10 @@ namespace FireDrill.Platform.Mobile
     /// <see cref="TrackedBuildingSpace"/>; head = tracked camera − mount offset; walking through a registered door
     /// width → ToggleDoor; a long volume-key press aborts. The instructor aligns A/B by touch with the phone in hand;
     /// with mobile_runtime.wearable.enabled the phone then goes into the head case and the wearing checks run without
-    /// touch (MobilePlatform.Wearable.cs: lens view, standing height, door check, briefing, gaze choices). Handheld
-    /// view (instructor, or wearable off): touching a virtual object grabs or uses it, on-screen buttons toggle the
-    /// towel, drop and abort, holding the screen sprays a held extinguisher. The hand module (Assembly-CSharp) raises
-    /// handle checks through <see cref="Raise"/>.</summary>
+    /// touch (MobilePlatform.Wearable.cs: lens view, standing height, door check, briefing, gaze choices, volume +
+    /// held = spray). Handheld view (instructor, or wearable off): touching a virtual object grabs or uses it, on-screen
+    /// buttons toggle the towel, drop and abort, holding the screen sprays a held extinguisher. No camera hand input
+    /// (v2 L4 6): objects are used with IoT buttons; the spray aims at the screen centre.</summary>
     public sealed partial class MobilePlatform : MonoBehaviour, IPlatform, IPlayerRig, IInteractionSource,
                                          IPlatformCalibration, IDoorStateConsumer, IContinuousSprayInput
     {
@@ -100,16 +100,17 @@ namespace FireDrill.Platform.Mobile
 
         public event Action<Intent> IntentRaised;
         public string FocusedTargetId { get; set; }
-        /// <summary>Screen held (handheld) or, worn, the hand squeezing the extinguisher (MobilePlatform.Hands.cs).</summary>
-        public bool SprayHeld => _touchSpray || HandSprayHeld;
+        /// <summary>Screen held (handheld) or, worn, volume + held (I13 IContinuousSprayInput; Bootstrap sprays only
+        /// while an extinguisher is in hand, aimed at the screen centre).</summary>
+        public bool SprayHeld => _touchSpray || KeySprayHeld;
 
-        /// <summary>Intents from the hand, touch or volume-key modules. Dropped while input is disabled (paused).</summary>
+        /// <summary>Intents from the touch or volume-key modules. Dropped while input is disabled (paused).</summary>
         public void Raise(Intent intent)
         {
             if (intent.Kind == IntentKind.Abort || InputEnabled) IntentRaised?.Invoke(intent);
         }
 
-        /// <summary>A dialogue choice made by gaze, hand or touch (0-based).</summary>
+        /// <summary>A dialogue choice made by gaze, volume key or touch (0-based).</summary>
         public void Choose(int index) => ChoiceKey?.Invoke(index);
 
         // ---- IPlatformCalibration / IDoorStateConsumer ----------------------

@@ -389,38 +389,39 @@ namespace FireDrill.Tests.Mobile
         }
 
         [UnityTest]
-        public IEnumerator Mobile_HandAim_SpraysOnlyWhileTheHandIsSeen()
+        public IEnumerator Mobile_Worn_VolumeUpHeld_Sprays_AimAtScreenCentre_NoHandAim()
         {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
             var fake = new FakeTracking { Tracking = true };
             Bootstrap boot = null;
             MobilePlatform mobile = null;
-            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; });
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
             yield return null;
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
-            mobile.ConfirmDoorCheck();
+            mobile.BeginWearing();
             fake.Camera = At(boot, 6f, 13f);
+            mobile.WearConfirm();
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            mobile.WearConfirm();
+            mobile.WearConfirm();
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
             yield return null;
 
-            Assert.AreSame(mobile, boot.Platform.Input as IAimSource);
+            Assert.IsNull(boot.Platform.Input as IAimSource, "no hand aim (v2 L4 6): the spray aims at the screen centre");
             Assert.IsFalse(mobile.SprayHeld);
-            Assert.IsTrue(mobile.TryGetAimRay(out var centre));
-            Assert.Less(Vector3.Angle(mobile.Camera.transform.forward, centre.direction), 0.1f, "no hand: screen centre");
-
-            var aim = new Ray(new Vector3(1f, 1f, 1f), Vector3.right);
-            mobile.SetHandAim(true, aim);
-            Assert.IsTrue(mobile.SprayHeld, "squeezing with the extinguisher");
-            Assert.IsTrue(mobile.TryGetAimRay(out var r));
-            Assert.AreEqual(aim.origin, r.origin);
-            Assert.AreEqual(aim.direction, r.direction);
-            yield return new WaitForSecondsRealtime(mobile.InputConfig.ObservationMaxGapS + 0.15f);
-            Assert.IsFalse(mobile.SprayHeld, "no hand report for observation_max_gap_s: the spray stops");
-            Assert.IsTrue(mobile.TryGetAimRay(out var back));
-            Assert.Less(Vector3.Angle(mobile.Camera.transform.forward, back.direction), 0.1f);
-            mobile.SetHandAim(false, aim);
-            Assert.IsFalse(mobile.SprayHeld, "an open hand only aims");
-            mobile.ClearHandAim();
-            Assert.IsFalse(mobile.HandAimFresh);
+            keys.Push(VolumeKey.Up, true, _keyMs);
+            keys.NowMs = _keyMs + 100;
+            yield return null;
+            yield return null;
+            Assert.IsTrue(mobile.SprayHeld, "volume + held = spray key (Bootstrap sprays only with an extinguisher)");
+            keys.Push(VolumeKey.Up, false, _keyMs + 1500);
+            _keyMs += 2000;
+            keys.NowMs = _keyMs;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(mobile.SprayHeld, "released: the spray stops");
+            Assert.AreEqual(WearStep.Done, mobile.WearStep);
         }
 
         // ---- head case (SPEC_MOBILE 3 ④⑤, 5, 6, 7) ------------------------
@@ -428,7 +429,7 @@ namespace FireDrill.Tests.Mobile
         private static GameObject Outlines(Bootstrap boot) => boot.Building.transform.Find("DoorOutlines").gameObject;
 
         [UnityTest]
-        public IEnumerator Mobile_Worn_ChecksRunInTheCase_ThenTutorial_WithLensViewAndHandChoice()
+        public IEnumerator Mobile_Worn_ChecksRunInTheCase_ThenTutorial_WithLensViewAndKeyChoice()
         {
             var fake = new FakeTracking { Tracking = true };
             Bootstrap boot = null;
@@ -490,31 +491,17 @@ namespace FireDrill.Tests.Mobile
             yield return null;
             Assert.AreEqual("", mobile.WearPrompt);
 
-            // Dialogue choice by a hand press on the choice (gaze dwell is the other way: WearableDisplayTests).
+            // Dialogue choice. Worn, the gaze point is the panel centre and the choices sit in the bottom third, so gaze
+            // and the volume key cannot reach them in this layout (open question, see HANDOFF); the gaze/key logic is
+            // tested on a centred layout in WearableDisplayTests. Here the platform's choice call stands in.
             var root = boot.Ui.GetComponent<UIDocument>().rootVisualElement;
             yield return Wait(() => mobile.Gaze != null && mobile.Gaze.InputEnabled && mobile.Gaze.ChoiceCount == 1, 5,
                               () => $"gaze {mobile.Gaze?.InputEnabled}, choices {mobile.Gaze?.ChoiceCount}");
-            var button = root.Q("choices").Q<Button>();
-            var hand = new FakeHandPointer { Visible = true };
-            mobile.Gaze.Hand = hand;
-            int picked = -1;
-            var how = ChoiceSource.Gaze;
-            mobile.Gaze.Selected += (i, source) => { picked = i; how = source; };
-            yield return Wait(() =>
-            {
-                var size = root.panel.visualTree.layout.size;
-                var c = button.worldBound.center;
-                hand.Ray = mobile.Camera.ViewportPointToRay(new Vector3(c.x / size.x, 1f - c.y / size.y, 0f));
-                hand.TimestampNs = (long)(Time.realtimeSinceStartupAsDouble * 1e9);
-                bool done = picked >= 0;
-                hand.Pressed = true; // first frame unpressed, then the press edge
-                return done;
-            }, 5, () => "no hand choice");
-            Assert.AreEqual(0, picked);
-            Assert.AreEqual(ChoiceSource.Hand, how);
+            Assert.AreEqual(-1, mobile.Gaze.GazeIndex, "the bottom-third choices are not under the screen centre");
+            mobile.Choose(0);
             var line = root.Q<Label>("line");
             yield return Wait(() => line.text.StartsWith("직접 걸어서 이동하고"), 5, () => "line: " + line.text);
-            StringAssert.Contains("손으로 쥐어", line.text, "worn hint, not WASD or touch");
+            StringAssert.Contains("버튼을 눌러", line.text, "worn hint, not WASD or touch");
 
             // Out of the case (the instructor touched the screen): handheld view; wearing again skips the done checks.
             mobile.StopWearing("test: out of the case");

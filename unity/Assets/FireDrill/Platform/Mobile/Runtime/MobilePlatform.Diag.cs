@@ -22,7 +22,7 @@ namespace FireDrill.Platform.Mobile
     {
         private DiagLog _diag;
         private WalkMeter _walk;
-        private double _nextSample, _nextHandSample;
+        private double _nextSample;
         private bool _diagTracking;
         private string _lossWhy = "";
         private bool _flowHooked;
@@ -251,42 +251,6 @@ namespace FireDrill.Platform.Mobile
             Diag?.Write("mark", data);
             Debug.Log($"[FireDrill] walk check mark {_marks}: walked {WalkedM:0.0} m, {WalkedM - _confirmWalkedM:0.0} m since the confirmed alignment #{_alignment}");
             return true;
-        }
-
-        /// <summary>From the hand module on every observation in training: one "hand" sample per
-        /// diag.hand_sample_interval_s while a hand is seen, and every action.</summary>
-        public void DiagHand(HandFrame frame, HandInteraction gestures, HandContext ctx, HandAction? action)
-        {
-            if (Diag == null) return;
-            if (action.HasValue)
-            {
-                var a = action.Value;
-                Diag.Write("hand_action", new { Kind = FireDrillJson.EnumName(a.Kind), a.Target, HoldS = R(a.HoldS) });
-            }
-            if (!frame.Found || frame.Landmarks == null || frame.Landmarks.Length < 21 || Now < _nextHandSample) return;
-            _nextHandSample = Now + Mathf.Max(0.05f, _cfg.Diag.HandSampleIntervalS);
-            string nearest = null;
-            float? nearestM = null;
-            if (frame.Palm.HasValue && ctx.Targets != null)
-                foreach (var t in ctx.Targets)
-                {
-                    float d = Vec3.Distance(t.Pos, frame.Palm.Value);
-                    if (nearestM == null || d < nearestM) { nearestM = d; nearest = t.Id; }
-                }
-            var cfg = _input.HandInteraction;
-            Diag.Write("hand", new
-            {
-                Ratios = HandInteraction.FingerRatios(frame.Landmarks),
-                Curled = HandInteraction.CurledFingers(frame.Landmarks, cfg.GrabCurlRatio),
-                Span = R(HandInteraction.Span(frame.Landmarks, frame.Aspect)),
-                Palm = frame.Palm.HasValue ? R(frame.Palm.Value) : (Vec3?)null,
-                Nearest = nearest,
-                NearestM = nearestM.HasValue ? R(nearestM.Value) : (float?)null,
-                gestures.Grabbing,
-                gestures.AtFace,
-                gestures.Spraying,
-                Held = ctx.HandKind.HasValue ? FireDrillJson.EnumName(ctx.HandKind.Value) : null,
-            });
         }
 
         // ---- walk check prompts --------------------------------------------------------------------------------
