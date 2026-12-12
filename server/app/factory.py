@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import schemas as api
 from .db import Building, EvaluationRow, EventRow, ReportRow, Run, TrainingSession, init_db, make_engine, utcnow
 from .devices import DeviceHub
+from .iot_buttons import acknowledge, create_iot_router
 from .llm import LlmBackend, LlmRelay
 from .settings import Settings
 
