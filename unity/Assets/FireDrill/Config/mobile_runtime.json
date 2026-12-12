@@ -17,6 +17,12 @@
   "tracking": {
     "max_regain_jump_m": 0.5
   },
+  "lens_fit": {
+    "step_mm": 0.5,
+    "min_mm": 54.0,
+    "max_mm": 72.0,
+    "done_hold_s": 1.0
+  },
   "door_crossing": {
     "width_margin_m": 0.15,
     "rearm_distance_m": 1.0,

@@ -29,6 +29,19 @@ namespace FireDrill.Runtime
         /// <summary>Tracking loss (L4 4.6, D7). Null: alignment survives any regain.</summary>
         public TrackingSettings Tracking { get; set; }
 
+        /// <summary>Per-wearer lens separation after putting on the case (L4 4.2 step 8). Null: no LensFit step.</summary>
+        public LensFitSettings LensFit { get; set; }
+
+        public sealed class LensFitSettings
+        {
+            /// <summary>One short volume press changes lens_separation_mm by this much.</summary>
+            public float StepMm { get; set; }
+            public float MinMm { get; set; }
+            public float MaxMm { get; set; }
+            /// <summary>Volume + held this long = "looks single", next step. Longer than wearable.confirm_press_max_s.</summary>
+            public float DoneHoldS { get; set; }
+        }
+
         public sealed class TrackingSettings
         {
             /// <summary>When tracking comes back and the camera is this far (horizontal, m) from where it was lost, the

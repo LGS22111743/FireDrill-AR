@@ -17,6 +17,9 @@ namespace FireDrill.Platform.Mobile
         Off,
         /// <summary>Lens view on, the phone goes into the case. Short VOL+ once it sits on the head.</summary>
         PutOn,
+        /// <summary>The wearer fits the lens separation (L4 4.2 step 8): short VOL+/VOL− = wider/narrower, VOL+ held
+        /// lens_fit.done_hold_s = looks single.</summary>
+        LensFit,
         /// <summary>Stand still: standing_average_s of camera height − the case mount offset (6.2).</summary>
         Standing,
         /// <summary>Door outlines on; a door not used for A/B must match. Short VOL+ = matches (alignment confirmed),
@@ -50,6 +53,9 @@ namespace FireDrill.Platform.Mobile
         private VisualElement _promptBox;
         private Label _promptText;
         private ChoiceGazeInput _gaze;
+        private LensFit _fit;
+        private bool _fitted;          // this wearer's lens separation is set (kept until the app restarts, stage 3: per run)
+        private double _fitStartT;
 
         public bool WearableMode => _wearable;
         /// <summary>The lens composite is on: the phone is (about to be) in the case.</summary>
@@ -69,6 +75,8 @@ namespace FireDrill.Platform.Mobile
         public bool AwaitingWearChecks => _placed;
         public LensCompositor Lens => _lens;
         public LensCalibration LensTuning => _calibration;
+        /// <summary>This wearer's lens separation (null when lens_fit is off).</summary>
+        public LensFit LensFitting => _fit;
         /// <summary>Gaze choice input on UiRoot's dialogue choices (null until UiRoot exists, or wearable off).</summary>
         public ChoiceGazeInput Gaze => _gaze;
         /// <summary>Text of the worn prompt box ("" when hidden).</summary>
@@ -89,6 +97,9 @@ namespace FireDrill.Platform.Mobile
             _keyUp = new LongPressDetector(_cfg.Wearable.ConfirmPressMaxS);
             _keyDown = new LongPressDetector(_cfg.Wearable.ConfirmPressMaxS);
             _hub.KeyChanged += OnWearKey;
+            _hub.Tick += OnWearTick;
+            var lf = _cfg.LensFit;
+            if (lf != null) _fit = new LensFit(lf.StepMm, lf.MinMm, lf.MaxMm);
 
             var host = new GameObject("WearPrompt");
             host.transform.SetParent(transform, false);
@@ -142,6 +153,7 @@ namespace FireDrill.Platform.Mobile
         {
             if (!Wearing) return;
             if (_calibration.Active) _calibration.End(false);
+            _lens.Grid = false;
             _lens.enabled = false;
             WearStep = WearStep.Off;
             if (_outlines != null && !_awaitConfirm) _outlines.SetActive(false);
@@ -156,6 +168,9 @@ namespace FireDrill.Platform.Mobile
             {
                 case WearStep.PutOn:
                     NextWearStep();
+                    break;
+                case WearStep.LensFit:
+                    NudgeLensFit(1);
                     break;
                 case WearStep.DoorCheck:
                     ConfirmPlacement("door outline matches (worn)");
@@ -176,6 +191,7 @@ namespace FireDrill.Platform.Mobile
         public void WearReject()
         {
             if (!Wearing || _calibration.Active) return;
+            if (WearStep == WearStep.LensFit) { NudgeLensFit(-1); return; }
             if (WearStep == WearStep.DoorCheck)
             {
                 _placed = false;
@@ -200,7 +216,8 @@ namespace FireDrill.Platform.Mobile
 
         private void NextWearStep()
         {
-            if (!_standing.Done) WearStep = WearStep.Standing;
+            if (_fit != null && !_fitted && WearStep != WearStep.LensFit) BeginLensFit();
+            else if (!_standing.Done) WearStep = WearStep.Standing;
             else if (!_space.Aligned)
             {
                 if (!_cfg.Alignment.RequireDoorConfirm)
@@ -218,6 +235,40 @@ namespace FireDrill.Platform.Mobile
             else if (!_briefed) WearStep = WearStep.Briefing;
             else WearStep = WearStep.Done;
             Debug.Log("[FireDrill] mobile wearing step " + WearStep);
+        }
+
+        // ---- lens fit (L4 4.2 step 8) ------------------------------------------------------------------------------
+
+        private void BeginLensFit()
+        {
+            _fit.Begin(_lens.Config.LensSeparationMm);
+            _fitStartT = Now;
+            _lens.Apply(_fit.ApplyTo(_lens.Config));
+            _lens.Grid = true; // the fitting pattern: one grid per eye, fused when the separation is right
+            WearStep = WearStep.LensFit;
+        }
+
+        private void NudgeLensFit(int sign)
+        {
+            if (!_fit.Nudge(sign)) return;
+            _lens.Apply(_fit.ApplyTo(_lens.Config));
+        }
+
+        /// <summary>Volume + held lens_fit.done_hold_s in LensFit: the pattern looks single (tests call it directly).</summary>
+        public void LensFitDone()
+        {
+            if (!Wearing || WearStep != WearStep.LensFit) return;
+            _fitted = true;
+            _lens.Grid = false;
+            DiagLensFit(_fit.StartMm, _fit.ValueMm, Now - _fitStartT);
+            Debug.Log($"[FireDrill] mobile lens fit {_fit.StartMm:0.0} → {_fit.ValueMm:0.0} mm in {Now - _fitStartT:0.0} s");
+            NextWearStep();
+        }
+
+        private void OnWearTick(long nowMs)
+        {
+            if (!Wearing || WearStep != WearStep.LensFit || _calibration.Active || !_keyUp.Down) return;
+            if (_keyUp.HeldS(nowMs) >= _cfg.LensFit.DoneHoldS) LensFitDone();
         }
 
         /// <summary>Every tracked frame while worn. Standing: camera height above the placed floor − mount offset.</summary>
@@ -307,6 +358,10 @@ namespace FireDrill.Platform.Mobile
             {
                 case WearStep.PutOn:
                     return "케이스를 머리에 쓰고 편하게 서세요.\n다 쓰면 교관이 볼륨 + 를 짧게 누릅니다.\n(볼륨 − : 다시 교관 화면으로)";
+                case WearStep.LensFit:
+                    return "렌즈 간격 맞추기\n격자가 하나로 겹쳐 보이게 맞추세요.\n" +
+                           $"볼륨 + 짧게: 넓게 · 볼륨 − 짧게: 좁게 (지금 {_fit.ValueMm:0.0} mm)\n" +
+                           $"하나로 보이면 볼륨 + 를 {_cfg.LensFit.DoneHoldS:0.#}초 누르세요.";
                 case WearStep.Standing:
                     return $"똑바로 서서 정면을 보세요.\n선 키를 재는 중입니다… {_standing.Progress * 100f:0}%";
                 case WearStep.DoorCheck:

@@ -402,6 +402,7 @@ namespace FireDrill.Tests.Mobile
             mobile.BeginWearing();
             fake.Camera = At(boot, 6f, 13f);
             mobile.WearConfirm();
+            mobile.LensFitDone();
             yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
             mobile.WearConfirm();
             mobile.WearConfirm();
@@ -461,9 +462,32 @@ namespace FireDrill.Tests.Mobile
             yield return null;
             StringAssert.Contains("볼륨 +", mobile.WearPrompt);
 
-            // ⑤ standing height: camera 1.7 m above the placed floor − the case offset from mobile_lens.json (6.2).
+            // Lens fit (L4 4.2 step 8): this wearer's separation, from the case value, grid on, never saved.
             fake.Camera = At(boot, 6f, 13f);
             mobile.WearConfirm();
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            var caseLens = MobileConfigFiles.LoadLens(boot.Config.Directory);
+            float caseMm = caseLens.LensSeparationMm;
+            Assert.AreEqual(caseMm, mobile.LensFitting.ValueMm, 1e-4f);
+            Assert.IsTrue(mobile.Lens.Grid, "the fitting pattern");
+            yield return null;
+            StringAssert.Contains("렌즈 간격", mobile.WearPrompt);
+            float step = boot.Mobile.LensFit.StepMm;
+            mobile.WearReject();  // short VOL−: narrower, stays worn
+            mobile.WearConfirm(); // short VOL+: wider
+            mobile.WearConfirm();
+            Assert.IsTrue(mobile.Wearing);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            Assert.AreEqual(caseMm + step, mobile.Lens.Config.LensSeparationMm, 1e-4f, "the lens layout follows at once");
+            Assert.AreEqual(caseMm + step, mobile.LensFitting.ValueMm, 1e-4f);
+            float pxPerMm = mobile.Lens.Layout.PxPerMm;
+            Assert.AreEqual((caseMm + step) * pxPerMm, mobile.Lens.Layout.RightX - mobile.Lens.Layout.LeftX, 0.01f);
+            mobile.LensFitDone(); // VOL+ held lens_fit.done_hold_s
+            Assert.IsFalse(mobile.Lens.Grid);
+            Assert.AreEqual(caseMm, MobileConfigFiles.LoadLens(boot.Config.Directory).LensSeparationMm, 1e-4f,
+                            "the per-wearer value is not saved");
+
+            // ⑤ standing height: camera 1.7 m above the placed floor − the case offset from mobile_lens.json (6.2).
             Assert.AreEqual(WearStep.Standing, mobile.WearStep);
             yield return Wait(() => mobile.WearStep != WearStep.Standing, 10, () => $"step {mobile.WearStep}");
             float offset = MobileConfigFiles.LoadLens(boot.Config.Directory).MountOffsetM;
@@ -513,7 +537,8 @@ namespace FireDrill.Tests.Mobile
             Assert.AreSame(boot.Mobile.Handheld.TextReplace, mobile.TextReplace);
             mobile.BeginWearing();
             mobile.WearConfirm();
-            Assert.AreEqual(WearStep.Done, mobile.WearStep, "standing height, door check and briefing are kept");
+            Assert.AreEqual(WearStep.Done, mobile.WearStep, "lens fit, standing height, door check and briefing are kept");
+            Assert.AreEqual(caseMm + step, mobile.Lens.Config.LensSeparationMm, 1e-4f, "this wearer's separation is kept");
             Assert.IsTrue(mobile.CalibrationDone);
         }
 
@@ -545,6 +570,7 @@ namespace FireDrill.Tests.Mobile
             mobile.BeginWearing();
             fake.Camera = At(boot, 6f, 13f);
             yield return Press(keys, VolumeKey.Up, 200);
+            yield return HoldUp(keys, 1200);
             yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
             Assert.IsFalse(mobile.Mark(), "no marks before the door check");
             yield return Press(keys, VolumeKey.Up, 200);
@@ -682,7 +708,7 @@ namespace FireDrill.Tests.Mobile
 
                 // The volume keys still drive the steps.
                 yield return Press(keys, VolumeKey.Up, 200);
-                Assert.AreEqual(WearStep.Standing, mobile.WearStep);
+                Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
 
                 // Lens view off while a finger is on the screen (UI touch routing removed mid-press), then handheld
                 // taps: the 12/08 NullReferenceException came from here. The test fails on any logged exception.
@@ -705,6 +731,20 @@ namespace FireDrill.Tests.Mobile
                 UnityEngine.InputSystem.InputSystem.settings = restore;
                 if (focusFree != null) Object.Destroy(focusFree);
             }
+        }
+
+        /// <summary>Volume + held <paramref name="holdMs"/> with the clock running while it is down (long-press steps).</summary>
+        private IEnumerator HoldUp(FakeVolumeKeys keys, long holdMs)
+        {
+            keys.Push(VolumeKey.Up, true, _keyMs);
+            keys.NowMs = _keyMs + holdMs;
+            yield return null;
+            yield return null;
+            keys.Push(VolumeKey.Up, false, _keyMs + holdMs);
+            _keyMs += holdMs + 500;
+            keys.NowMs = _keyMs;
+            yield return null;
+            yield return null;
         }
 
         private IEnumerator Press(FakeVolumeKeys keys, VolumeKey key, long holdMs)
@@ -734,7 +774,21 @@ namespace FireDrill.Tests.Mobile
             yield return Press(keys, VolumeKey.Up, 1000);
             Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "a 1 s hold is not a short press (and not yet an abort)");
             yield return Press(keys, VolumeKey.Up, 200);
-            Assert.AreEqual(WearStep.Standing, mobile.WearStep);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            float start = mobile.LensFitting.ValueMm;
+            yield return Press(keys, VolumeKey.Down, 200);
+            Assert.AreEqual(start - mobile.LensFitting.StepMm, mobile.LensFitting.ValueMm, 1e-4f, "short VOL−: narrower");
+            yield return Press(keys, VolumeKey.Up, 900);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep, "0.9 s: neither short nor done");
+            Assert.AreEqual(start - mobile.LensFitting.StepMm, mobile.LensFitting.ValueMm, 1e-4f);
+            yield return HoldUp(keys, 1200);
+            Assert.AreEqual(WearStep.Standing, mobile.WearStep, "VOL+ held lens_fit.done_hold_s: looks single");
+            if (mobile.DiagPath != null)
+            {
+                var fitLine = DiagLines(mobile).LastOrDefault(l => (string)l["type"] == "lens_fit");
+                Assert.IsNotNull(fitLine);
+                Assert.AreEqual(start - mobile.LensFitting.StepMm, (float)fitLine["data"]["end_mm"], 1e-3f);
+            }
             yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
 
             // The outline sits off the real door: short VOL− → out of the case, tap A/B again.
@@ -748,7 +802,7 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
             mobile.BeginWearing();
             yield return Press(keys, VolumeKey.Up, 200);
-            Assert.AreEqual(WearStep.DoorCheck, mobile.WearStep, "standing height already measured");
+            Assert.AreEqual(WearStep.DoorCheck, mobile.WearStep, "lens fit and standing height already done");
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.AreEqual(WearStep.Briefing, mobile.WearStep);
             yield return Press(keys, VolumeKey.Up, 200);

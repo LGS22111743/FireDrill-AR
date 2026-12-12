@@ -22,7 +22,7 @@
         "world": { "$ref": "#/$defs/vec3_or_null", "description": "Camera position in tracking (ARCore session) coordinates." },
         "walked_m": { "$ref": "#/$defs/nonneg", "description": "Horizontal distance walked since the scene started (sway under diag.walk_min_step_m and tracking jumps left out)." },
         "jumps": { "type": "integer", "minimum": 0 },
-        "wear": { "enum": ["off", "put_on", "standing", "door_check", "briefing", "done"] },
+        "wear": { "enum": ["off", "put_on", "lens_fit", "standing", "door_check", "briefing", "done"] },
         "flow": { "type": ["string", "null"], "description": "GameFlow state (calibration, tutorial, ...)." },
         "paused": { "type": ["string", "null"], "description": "Pause reasons (none, tracking_lost, realigning, ...; several joined by ', ')." }
       }
@@ -33,7 +33,7 @@
     "session": { "type": "string", "minLength": 1, "description": "Local start time yyyyMMdd-HHmmss (-2, -3, ... when that file already exists); also the file name." },
     "seq": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... in file order." },
     "t_s": { "$ref": "#/$defs/nonneg", "description": "Seconds since the app started (monotonic)." },
-    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark"] },
+    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark", "lens_fit"] },
     "data": { "type": "object" }
   },
   "allOf": [
@@ -48,7 +48,11 @@
           "mount_offset_m": { "type": "number" },
           "doors": { "type": "integer", "minimum": 0 },
           "handles": { "type": "integer", "minimum": 0 },
-          "sample_interval_s": { "type": "number", "exclusiveMinimum": 0 }
+          "sample_interval_s": { "type": "number", "exclusiveMinimum": 0 },
+          "screen_dpi": { "type": "number", "description": "Unity Screen.dpi (on the S26 a logical bucket, 450)." },
+          "xdpi": { "type": "number", "description": "Android DisplayMetrics.xdpi of the display mode (0 off Android)." },
+          "lens_dpi": { "type": "number", "description": "Density the lens layout uses: xdpi scaled to the Unity screen, or Screen.dpi." },
+          "dpi_source": { "enum": ["xdpi", "screen.dpi"] }
         } } } }
     },
     {
@@ -86,7 +90,7 @@
     {
       "if": { "properties": { "type": { "const": "wear" } } },
       "then": { "properties": { "data": { "required": ["step"],
-        "properties": { "step": { "enum": ["off", "put_on", "standing", "door_check", "briefing", "done"] } } } } }
+        "properties": { "step": { "enum": ["off", "put_on", "lens_fit", "standing", "door_check", "briefing", "done"] } } } } }
     },
     {
       "if": { "properties": { "type": { "const": "flow" } } },
@@ -119,6 +123,13 @@
             "since_confirm_s": { "type": "number" }
           } }
       ] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "lens_fit" } } },
+      "then": { "properties": { "data": { "required": ["start_mm", "end_mm", "took_s"],
+        "properties": { "start_mm": { "type": "number", "description": "Case value (mobile_lens.lens_separation_mm) clamped into lens_fit.min_mm..max_mm." },
+          "end_mm": { "type": "number", "description": "This wearer's separation (not saved)." },
+          "took_s": { "$ref": "#/$defs/nonneg" } } } } }
     }
   ]
 }

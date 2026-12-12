@@ -43,6 +43,10 @@ def test_line_types_after_hand_removal(validator):
     track = {**base, "type": "track", "data": {"tracking": True, "reason": "tracking", "aligned": True, "regain_jump_m": 0.12}}
     assert not errors(validator, track)
     assert not errors(validator, {**track, "data": {**track["data"], "regain_jump_m": None}})
+    fit = {**base, "type": "lens_fit", "data": {"start_mm": 63.0, "end_mm": 61.5, "took_s": 7.2}}
+    assert not errors(validator, fit)
+    assert errors(validator, {**fit, "data": {"start_mm": 63.0}}), "end and time are required"
+    assert not errors(validator, {**base, "type": "wear", "data": {"step": "lens_fit"}})
     assert errors(validator, {**base, "type": "mark", "data": {"index": 1}}), "a mark carries the pose"
     assert errors(validator, {**base, "type": "unknown", "data": {}})
 

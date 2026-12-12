@@ -49,7 +49,7 @@ namespace FireDrill.Platform.Mobile.Display
             var c = go.AddComponent<LensCompositor>();
             c.SceneCamera = sceneCamera;
             c.Config = config;
-            c.DeviceDpi = Screen.dpi;
+            c.DeviceDpi = ScreenDensity.Current.LensDpi; // xdpi on Android (12/08: Screen.dpi was 20 % off)
             go.SetActive(true);
             return c;
         }

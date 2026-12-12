@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using FireDrill.Core;
-using FireDrill.Core.Hands;
+using FireDrill.Platform.Mobile.Display;
 using FireDrill.Runtime;
 using UnityEngine;
 
@@ -84,6 +84,7 @@ namespace FireDrill.Platform.Mobile
                 if (e.Type == EdgeType.Door) doors++;
                 if (e.Handle.HasValue) handles++;
             }
+            var density = ScreenDensity.Current;
             _diag.Write("session", new
             {
                 AppVersion = Application.version,
@@ -95,6 +96,11 @@ namespace FireDrill.Platform.Mobile
                 Doors = doors,
                 Handles = handles,
                 SampleIntervalS = cfg.SampleIntervalS,
+                // Lens density (L4 5.5): Unity's Screen.dpi, Android xdpi and the value the lens layout uses.
+                ScreenDpi = R(density.UnityDpi),
+                Xdpi = R(density.Xdpi),
+                LensDpi = R(density.LensDpi),
+                DpiSource = density.Source,
             });
             Debug.Log($"[FireDrill] diagnostic log {DiagPath}" + (_walkCheck ? " (walk check)" : ""));
         }
@@ -237,6 +243,10 @@ namespace FireDrill.Platform.Mobile
         private void DiagReject(string how) => Diag?.Write("reject", new { Alignment = _alignment, How = how });
 
         private void DiagWear(WearStep step) => Diag?.Write("wear", new { Step = FireDrillJson.EnumName(step) });
+
+        /// <summary>This wearer's lens separation: start (case value), end, time taken (L4 5.4).</summary>
+        private void DiagLensFit(float startMm, float endMm, double tookS) =>
+            Diag?.Write("lens_fit", new { StartMm = R(startMm), EndMm = R(endMm), TookS = R(tookS) });
 
         /// <summary>Walk check: record this point (4.6: right after the alignment, at the corridor end, back at the start).</summary>
         public bool Mark()
