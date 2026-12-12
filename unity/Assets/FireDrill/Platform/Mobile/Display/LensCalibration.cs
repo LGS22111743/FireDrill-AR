@@ -2,14 +2,12 @@ using System;
 using FireDrill.Core;
 using FireDrill.Platform.Mobile.Input;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace FireDrill.Platform.Mobile.Display
 {
     /// <summary>Field tuning of mobile_lens.json while the case model is unknown (SPEC_MOBILE 5.1). Volume keys (worn):
-    /// short up/down = +/- one step of the current value, hold up = next value, hold down = save and leave. Touch
-    /// (instructor, handheld): left third -, right third +, centre top = next value, centre bottom = save and leave.
-    /// Saving writes persistentDataPath/mobile_lens.json, which MobileConfigFiles.LoadLens prefers next time.
+    /// short up/down = +/- one step of the current value, hold up = next value, hold down = save and leave. No touch:
+    /// the lens view is on, so the phone may be in the case (L4 4.3). Saving writes persistentDataPath/mobile_lens.json, which MobileConfigFiles.LoadLens prefers next time.
     /// The volume-key abort is suspended while calibrating (calibration happens before a run).</summary>
     public sealed class LensCalibration : MonoBehaviour
     {
@@ -135,19 +133,6 @@ namespace FireDrill.Platform.Mobile.Display
         private void Long(bool up)
         {
             if (up) Next();
-            else End(true);
-        }
-
-        private void Update()
-        {
-            if (!Active) return;
-            var touch = Touchscreen.current?.primaryTouch;
-            if (touch == null || !touch.press.wasPressedThisFrame) return;
-            var p = touch.position.ReadValue();
-            float w = Screen.width, h = Screen.height;
-            if (p.x < w / 3f) Nudge(-1);
-            else if (p.x > w * 2f / 3f) Nudge(1);
-            else if (p.y > h / 2f) Next();
             else End(true);
         }
 

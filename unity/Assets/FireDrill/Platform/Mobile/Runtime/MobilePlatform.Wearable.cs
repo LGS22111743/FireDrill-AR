@@ -46,7 +46,6 @@ namespace FireDrill.Platform.Mobile
         private bool _placed;          // wearable: A/B accepted and BuildingRoot placed, the door check is still to come
         private bool _briefed;
         private bool _swallowTouch;    // the tap that took the phone out of the case is not a floor or object tap
-        private bool _calibratingLastFrame;
         private Bootstrap _boot;
         private VisualElement _promptBox;
         private Label _promptText;
@@ -243,18 +242,27 @@ namespace FireDrill.Platform.Mobile
 
         // ---- touch, gaze and the worn prompt ---------------------------------------------------------------------
 
-        /// <summary>Nothing can touch the screen in the case: a touch while worn means the phone is out.</summary>
+        /// <summary>Worn, every touch is dropped (L4 4.3): it neither takes the lens view off nor reaches a UI panel
+        /// (LensCompositor routes no touch into the UI texture). 12/08: pushing the phone into the case pressed the
+        /// screen, which used to mean "out of the case" and switched the lens view off after 1.6–2 s. A touch that
+        /// began while worn stays swallowed until it is released, so its release is no floor or object tap either.
+        /// The way out of the case is the abort path (volume − held) or the end screen.</summary>
         private void UpdateCaseTouch()
         {
-            bool calibrating = _calibration != null && (_calibration.Active || _calibratingLastFrame);
-            _calibratingLastFrame = _calibration != null && _calibration.Active;
             var touch = Touchscreen.current?.primaryTouch;
             if (touch == null) { _swallowTouch = false; return; }
             if (_swallowTouch && !touch.press.isPressed && !touch.press.wasReleasedThisFrame) _swallowTouch = false;
-            if (!Wearing || calibrating || !touch.press.wasPressedThisFrame) return;
+            if (!Wearing || !(touch.press.wasPressedThisFrame || touch.press.isPressed)) return;
+            if (touch.press.wasPressedThisFrame)
+            {
+                IgnoredTouches++;
+                Debug.Log($"[FireDrill] mobile touch ignored while worn ({IgnoredTouches})");
+            }
             _swallowTouch = true;
-            StopWearing("screen touched: the phone is out of the case");
         }
+
+        /// <summary>Touches dropped while worn (diagnostics, tests).</summary>
+        public int IgnoredTouches { get; private set; }
 
         private void UpdateWearUi()
         {

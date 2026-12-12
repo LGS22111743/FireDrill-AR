@@ -626,6 +626,100 @@ namespace FireDrill.Tests.Mobile
             StringAssert.Contains("tracking lost", (string)lost["data"]["reason"]);
         }
 
+        // ---- touch while worn (L4 4.3, 12/08 causes: touch took the lens view off, NullReference on UI touch) -----
+
+        private static void Touch(UnityEngine.InputSystem.Touchscreen ts, UnityEngine.InputSystem.TouchPhase phase, Vector2 pos) =>
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(ts,
+                new UnityEngine.InputSystem.LowLevel.TouchState { touchId = 1, phase = phase, position = pos });
+
+        private static IEnumerator Tap(UnityEngine.InputSystem.Touchscreen ts, Vector2 pos, int heldFrames = 2)
+        {
+            Touch(ts, UnityEngine.InputSystem.TouchPhase.Began, pos);
+            yield return null;
+            for (int i = 0; i < heldFrames; i++)
+            {
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Moved, pos + new Vector2(3, 2));
+                yield return null;
+            }
+            Touch(ts, UnityEngine.InputSystem.TouchPhase.Ended, pos);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_Worn_TwentyTouches_KeepTheLensView_NoException()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            // Batch runs have no focused Game view: let the fake touchscreen through anyway (a copy of the settings,
+            // so nothing is written to the project).
+            // Replacing the settings may destroy the old instance: restore from a copy.
+            var restore = Object.Instantiate(UnityEngine.InputSystem.InputSystem.settings);
+            var focusFree = Object.Instantiate(restore);
+            focusFree.editorInputBehaviorInPlayMode =
+                UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            focusFree.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            UnityEngine.InputSystem.InputSystem.settings = focusFree;
+            var ts = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+            try
+            {
+                ts.MakeCurrent();
+                var fake = new FakeTracking { Tracking = true };
+                Bootstrap boot = null;
+                MobilePlatform mobile = null;
+                yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+                yield return null;
+                Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+                mobile.BeginWearing();
+                fake.Camera = At(boot, 6f, 13f);
+                yield return null;
+                Assert.AreEqual(WearStep.PutOn, mobile.WearStep);
+
+                // Pushing the phone into the case: 20 presses all over the screen (both lenses, the middle, the corners).
+                var spots = new[]
+                {
+                    new Vector2(Screen.width * 0.25f, Screen.height * 0.5f), new Vector2(Screen.width * 0.75f, Screen.height * 0.5f),
+                    new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), new Vector2(5, 5),
+                    new Vector2(Screen.width - 5, Screen.height - 5),
+                };
+                for (int i = 0; i < 20; i++) yield return Tap(ts, spots[i % spots.Length], i % 3);
+                Assert.IsTrue(mobile.Wearing, "a touch never takes the lens view off");
+                Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "nor moves the wearing step");
+                Assert.AreSame(mobile.Lens.UiTexture, UiPanel.RoutedTexture);
+                Assert.AreEqual(20, mobile.IgnoredTouches);
+                // The 12/08 stack went through BaseRuntimePanel.ScreenToPanel; batch runs have no Game view to deliver
+                // pointer events to panels, so ask the panel directly: worn, no screen point lands on the UI.
+                var panel = boot.Ui.GetComponent<UIDocument>().rootVisualElement.panel;
+                Assert.IsTrue(float.IsNaN(RuntimePanelUtils.ScreenToPanel(panel, spots[2]).x), "worn: touches reach no panel");
+                Assert.IsFalse(mobile.AwaitingDoorConfirm);
+                Assert.AreEqual(0, boot.Recorder.Events.Count(e => e.Type == EventTypes.Pickup || e.Type == EventTypes.Use));
+
+                // The volume keys still drive the steps.
+                yield return Press(keys, VolumeKey.Up, 200);
+                Assert.AreEqual(WearStep.Standing, mobile.WearStep);
+
+                // Lens view off while a finger is on the screen (UI touch routing removed mid-press), then handheld
+                // taps: the 12/08 NullReferenceException came from here. The test fails on any logged exception.
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Began, spots[2]);
+                yield return null;
+                mobile.StopWearing("test: out of the case");
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Moved, spots[2]);
+                yield return null;
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Ended, spots[2]);
+                yield return null;
+                Assert.IsNull(UiPanel.RoutedTexture);
+                Assert.IsFalse(float.IsNaN(RuntimePanelUtils.ScreenToPanel(panel, spots[2]).x),
+                               "handheld: screen points map to the panel again (no null function)");
+                for (int i = 0; i < 3; i++) yield return Tap(ts, spots[i]);
+                Assert.AreEqual(21, mobile.IgnoredTouches, "the press that began worn counts; handheld taps do not");
+            }
+            finally
+            {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(ts);
+                UnityEngine.InputSystem.InputSystem.settings = restore;
+                if (focusFree != null) Object.Destroy(focusFree);
+            }
+        }
+
         private IEnumerator Press(FakeVolumeKeys keys, VolumeKey key, long holdMs)
         {
             keys.Push(key, true, _keyMs);
