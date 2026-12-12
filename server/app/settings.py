@@ -16,7 +16,7 @@ REPO_DIR = SERVER_DIR.parent
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=SERVER_DIR / ".env", env_file_encoding="utf-8", extra="ignore",
+        env_file=SERVER_DIR / ".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True,
     )
 
     anthropic_api_key: str = ""
