@@ -8,7 +8,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Literal
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field as PydanticField\nfrom pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SERVER_DIR.parent
@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     ws_ping_interval_s: float = 2.0
 
     # L2/L3 physical button transport.
-    button_tokens_raw: str = ""
+    button_tokens_raw: str = PydanticField(default="", validation_alias="BUTTON_TOKENS")
     button_debounce_s: float = 1.0
     button_heartbeat_s: float = 30.0
     button_max_press_age_ms: int = 3000
