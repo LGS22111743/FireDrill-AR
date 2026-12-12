@@ -121,7 +121,7 @@ namespace FireDrill.Platform.Mobile
         /// <paramref name="tuneLens"/> the lens calibration runs first (volume keys, hold VOL− to save).</summary>
         public void BeginWearing(bool tuneLens = false)
         {
-            if (!_wearable || Wearing || !(_placed || _space.Ready)) return;
+            if (!_wearable || Wearing || !(_placed || _space.Aligned)) return;
             if (_lens == null)
             {
                 _lens = LensCompositor.Create(_camera, _lensCfg);
@@ -179,6 +179,7 @@ namespace FireDrill.Platform.Mobile
             if (WearStep == WearStep.DoorCheck)
             {
                 _placed = false;
+                _space.InvalidateAlignment();
                 _step = 0;
                 _feedback = "문틀 윤곽이 맞지 않았습니다. A와 B를 다시 짚으세요.";
                 DiagReject("door outline did not match (worn)");
@@ -200,12 +201,12 @@ namespace FireDrill.Platform.Mobile
         private void NextWearStep()
         {
             if (!_standing.Done) WearStep = WearStep.Standing;
-            else if (!_space.Ready)
+            else if (!_space.Aligned)
             {
                 if (!_cfg.Alignment.RequireDoorConfirm)
                 {
                     ConfirmPlacement("no door check (alignment.require_door_confirm = false)");
-                    if (_space.Ready) { NextWearStep(); return; }
+                    if (_space.Aligned) { NextWearStep(); return; }
                     WearStep = WearStep.Off;
                 }
                 else
@@ -222,7 +223,7 @@ namespace FireDrill.Platform.Mobile
         /// <summary>Every tracked frame while worn. Standing: camera height above the placed floor − mount offset.</summary>
         private void UpdateWearing(Pose world)
         {
-            if (WearStep != WearStep.Standing || _calibration.Active || !(_placed || _space.Ready)) return;
+            if (WearStep != WearStep.Standing || _calibration.Active || !(_placed || _space.Aligned)) return;
             var floor = _building.ToBuildingPose(world).position;
             _standing.Add(floor.y - MountOffsetM, Time.unscaledDeltaTime);
             if (!_standing.Done) return;
@@ -272,11 +273,16 @@ namespace FireDrill.Platform.Mobile
             }
             if (_gaze != null) _gaze.InputEnabled = Wearing && InputEnabled && WearStep == WearStep.Done;
 
-            string text = Wearing && !_calibration.Active ? PromptFor(WearStep) : "";
+            string text = !Wearing || _calibration.Active ? ""
+                        : !_space.Tracking && (_space.Aligned || _placed) ? HoldStillPrompt
+                        : PromptFor(WearStep);
             _promptBox.EnableInClassList("wear-prompt--low", _walkCheck && WearStep == WearStep.Done);
             UiPanel.Show(_promptBox, text.Length > 0);
             if (_promptText.text != text) _promptText.text = text;
         }
+
+        /// <summary>Tracking lost while worn, alignment kept (L4 4.6): stand still until it comes back.</summary>
+        private const string HoldStillPrompt = "멈추세요.\n제자리에 서서 기다리세요. 위치를 다시 찾는 중입니다.";
 
         private string PromptFor(WearStep step)
         {
@@ -296,8 +302,8 @@ namespace FireDrill.Platform.Mobile
                 case WearStep.Done:
                     return _walkCheck ? WalkCheckPrompt() : "";
                 case WearStep.Off:
-                    return _space.Ready || _placed ? ""
-                        : "위치 추적을 잃었습니다. 제자리에 멈추세요.\n교관이 케이스를 벗기고 A·B를 다시 짚습니다.";
+                    return _space.Aligned || _placed ? ""
+                        : "위치가 어긋났습니다. 제자리에 멈추세요.\n교관이 케이스를 벗기고 A·B를 다시 짚습니다.";
                 default:
                     return "";
             }
@@ -328,6 +334,7 @@ namespace FireDrill.Platform.Mobile
             if (GUI.Button(RealignRect, "A·B 다시 짚기"))
             {
                 _placed = false;
+                _space.InvalidateAlignment();
                 _step = 0;
                 _feedback = "";
             }

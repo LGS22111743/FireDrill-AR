@@ -54,7 +54,9 @@
     {
       "if": { "properties": { "type": { "const": "track" } } },
       "then": { "properties": { "data": { "required": ["tracking", "reason"],
-        "properties": { "tracking": { "type": "boolean" }, "reason": { "type": "string" } } } } }
+        "properties": { "tracking": { "type": "boolean" }, "reason": { "type": "string" },
+          "aligned": { "type": "boolean", "description": "The map still sits on the floor (tracking losses keep it, L4 4.6)." },
+          "regain_jump_m": { "type": ["number", "null"], "description": "On a tracking line after a loss: horizontal camera move during the loss (m)." } } } } }
     },
     {
       "if": { "properties": { "type": { "const": "align" } } },

@@ -107,7 +107,10 @@ namespace FireDrill.Platform.Mobile
             if (tracking != _diagTracking)
             {
                 _diagTracking = tracking;
-                Diag?.Write("track", new { Tracking = tracking, Reason = tracking ? "tracking" : _lossWhy });
+                // aligned: the map still sits on the floor; regain_jump_m: camera moved during the loss (L4 4.6).
+                Diag?.Write("track", new { Tracking = tracking, Reason = tracking ? "tracking" : _lossWhy,
+                                           Aligned = _space.Aligned, RegainJumpM = tracking ? _regainJumpM : null });
+                _regainJumpM = null;
             }
             if (tracking)
             {
@@ -198,6 +201,15 @@ namespace FireDrill.Platform.Mobile
             flow.StateChanged += (_, __) => Log();
             flow.PausedChanged += _ => Log();
             Log();
+        }
+
+        private float? _regainJumpM;
+
+        /// <summary>Tracking came back <paramref name="jumpM"/> from where it was lost; the next track line carries it.</summary>
+        private void DiagRegain(float jumpM, bool kept)
+        {
+            _regainJumpM = float.IsNaN(jumpM) ? (float?)null : jumpM;
+            if (!kept) Diag?.Write("reject", new { Alignment = _alignment, How = $"regain jump {jumpM:0.00} m" });
         }
 
         private void DiagLoss(string why)

@@ -221,7 +221,7 @@ namespace FireDrill.Tests.Mobile
         }
 
         [UnityTest]
-        public IEnumerator Mobile_WalkThroughDoor_LogsDoorOpenOnce_PausesOnTrackingLoss()
+        public IEnumerator Mobile_WalkThroughDoor_LogsDoorOpenOnce_ShortLossGoesOn_JumpRealigns()
         {
             var fake = new FakeTracking { Tracking = true };
             Bootstrap boot = null;
@@ -256,19 +256,35 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(boot.Doors.IsOpen("e_302_door"));
             Assert.AreEqual("z_corr_m", boot.Recorder.CurrentZone);
 
-            // Tracking lost: TrackingLost + Realigning; tracking back: still Realigning until A/B again.
+            // Tracking lost: TrackingLost only, the alignment stays (L4 4.6, I13); back at the same place: goes on.
             float t = boot.Flow.T;
             fake.Tracking = false;
             yield return null;
             yield return null;
-            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.TrackingLost) != 0);
+            Assert.AreEqual(PauseReason.TrackingLost, boot.Flow.PauseReasons);
             Assert.IsFalse(boot.Platform.InputEnabled);
+            Assert.IsTrue(mobile.TrackedSpace.Aligned);
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(t, boot.Flow.T, 0.1f, "run time frozen while tracking is lost");
+            fake.Tracking = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "short loss at the same place: no realign");
+            Assert.IsTrue(mobile.TrackedSpace.Ready);
+
+            // Lost again and back 1 m away (> tracking.max_regain_jump_m 0.5): the map is off the floor, A/B again.
+            var stood = fake.Camera;
+            fake.Tracking = false;
+            yield return null;
+            fake.Camera = At(boot, 1f, 14.1f);
             fake.Tracking = true;
             yield return null;
             yield return null;
             Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
-            yield return new WaitForSeconds(0.3f);
-            Assert.AreEqual(t, boot.Flow.T, 0.1f, "run time frozen while realigning");
+            Assert.IsFalse(mobile.TrackedSpace.Aligned);
+            StringAssert.Contains("A부터 다시", mobile.Feedback);
+            fake.Camera = stood;
+            yield return null;
 
             // Realign with the map 1.3 m off: the trainee jumps from the corridor (1, 13.1) into the lab (2.3, 13.1)
             // across the (again closed) door. A jump is not a crossing: no DOOR_OPEN.
@@ -621,7 +637,7 @@ namespace FireDrill.Tests.Mobile
         }
 
         [UnityTest]
-        public IEnumerator Mobile_Worn_VolumeKeysDriveChecks_DoorMismatchAndTrackingLossRealign()
+        public IEnumerator Mobile_Worn_VolumeKeysDriveChecks_DoorMismatch_ShortLossGoesOn_JumpRealigns()
         {
             var keys = new FakeVolumeKeys();
             new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
@@ -657,18 +673,37 @@ namespace FireDrill.Tests.Mobile
             yield return Press(keys, VolumeKey.Up, 200);
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
 
-            // Tracking lost while worn: stop where you are; keys do nothing until the phone is out and realigned.
+            // Tracking lost while worn: stop where you are; the wearing state and the alignment stay (L4 4.6).
             fake.Tracking = false;
+            yield return null;
+            yield return null;
+            Assert.IsTrue(mobile.Wearing, "still in the case");
+            Assert.AreEqual(WearStep.Done, mobile.WearStep);
+            StringAssert.Contains("멈추세요", mobile.WearPrompt);
+            Assert.AreEqual(PauseReason.TrackingLost, boot.Flow.PauseReasons);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(WearStep.Done, mobile.WearStep);
+            fake.Tracking = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "back at the same place: the run goes on");
+            Assert.AreEqual("", mobile.WearPrompt);
+
+            // Lost again and back 1 m away: the map is off the floor, out of the case and A/B again.
+            var stood = fake.Camera;
+            fake.Tracking = false;
+            yield return null;
+            fake.Camera = At(boot, 7f, 13f);
+            fake.Tracking = true;
             yield return null;
             yield return null;
             Assert.IsTrue(mobile.Wearing, "still in the case");
             Assert.AreEqual(WearStep.Off, mobile.WearStep);
             StringAssert.Contains("제자리에 멈추세요", mobile.WearPrompt);
-            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.TrackingLost) != 0);
+            Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
             yield return Press(keys, VolumeKey.Up, 200);
-            Assert.AreEqual(WearStep.Off, mobile.WearStep);
-
-            fake.Tracking = true;
+            Assert.AreEqual(WearStep.Off, mobile.WearStep, "keys do nothing until the phone is out and realigned");
+            fake.Camera = stood;
             yield return null;
             mobile.StopWearing("test: out of the case");
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));

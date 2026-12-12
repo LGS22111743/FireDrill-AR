@@ -26,6 +26,15 @@ namespace FireDrill.Runtime
         public WearableSettings Wearable { get; set; }
         /// <summary>Diagnostic log (SPEC_MOBILE 8) and the walk accuracy check (4.6). Null or disabled: no log file.</summary>
         public DiagSettings Diag { get; set; }
+        /// <summary>Tracking loss (L4 4.6, D7). Null: alignment survives any regain.</summary>
+        public TrackingSettings Tracking { get; set; }
+
+        public sealed class TrackingSettings
+        {
+            /// <summary>When tracking comes back and the camera is this far (horizontal, m) from where it was lost, the
+            /// map no longer sits on the floor: the alignment is dropped and A/B are tapped again.</summary>
+            public float MaxRegainJumpM { get; set; }
+        }
 
         public sealed class DiagSettings
         {
