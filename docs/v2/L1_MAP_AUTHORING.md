@@ -1,8 +1,12 @@
-# L1 맵 제작 — 계층 명세서 (초안)
+# L1 맵 제작 — 계층 명세서
 
-외부 스캔기로 층을 한 번 스캔하고, 그 파일을 맵 초안으로 바꾸고, PC 웹에서 맵과 시나리오를 편집해 서버에 올리는 계층이다. 경계는 [INTERFACES.md](INTERFACES.md)의 I1·I2·I3을 따른다. 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md)의 1·1a·2·3단계다.
+> **상태: 초안 수정본 (2026-12-17), 사람 승인 전. INTERFACES.md 확정안 v1.1에 맞췄다.** 이 문서와 [INTERFACES.md](INTERFACES.md)가 다르면 INTERFACES.md가 맞다. 결정 D1~D8, X1~X5는 [README.md](README.md)에 있다. 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md)의 1·1a·2·3단계다.
+> 표기: **[제안]**은 이 문서가 처음 정하는 값이다. **[미정]**은 정해지기 전에는 만들지 않는 것이다. 수치는 설정 키로만 적고, 괄호 안의 값은 처음 넣을 값(제안)이다.
+> 작업 브랜치: `v2/b-editor` (`origin/v2/main`에서 땀). PR은 `v2/main`으로 낸다.
 
-**사람 승인 전 초안이다.** 수치는 설정 키로만 적는다. 괄호 안의 값은 처음 넣을 값(제안)이고, 실기 뒤 바꾼다.
+> **수정 요약**
+> - 머리말을 L2 명세 형식(상태, 우선순위, 표기)으로 바꾸고 작업 브랜치를 적었다.
+> - 각 절 아래의 "수정 요약"이 원래 초안(커밋 6dbe4a5)에서 바뀐 곳이다. 요약이 없는 절은 원문 그대로다.
 
 ## 1. 목적과 범위
 
@@ -51,6 +55,9 @@
 
 서버 길 `POST /maps/draft`, `GET /maps/authoring-kit`, `GET /maps/editor`는 INTERFACES I3에 있다. 서버 쪽 경로 등록은 L2가, 그 안의 변환 코드와 정적 페이지는 L1이 만든다.
 
+> **수정 요약**
+> - I4 받기는 "서버의 맵 열기"(4.10)에 필요하므로 표에 그대로 둔다. 만드는 것은 I2와 I3 요청, 받는 것은 I1, I3 응답, I4다.
+
 ## 3. 구성 요소
 
 | 구성 요소 | 위치 (새로) | 하는 일 |
@@ -70,7 +77,7 @@
 | 후보 | 벽·문이 선·사각형으로 나옴 | 여러 방을 한 좌표계로 | 판단 |
 | --- | --- | --- | --- |
 | **RoomPlan `CapturedStructure` JSON** | 됨. 벽·문·통로·창·바닥이 면 단위(위치 행렬 + 크기)로 나옴 | 됨. 같은 AR 세션 안에서 방마다 스캔하고 `StructureBuilder`로 합침 | **권함** |
-| RoomPlan USDZ 내보내기 | 3D 모델. 면 종류 정보는 따로 가져와야 함 | 됨 | 쓰지 않음. 변환이 어려움 |
+| RoomPlan USDZ 내보내기 | 3D 모델. 면 종류 정보는 따로 가져와야 함 | 됨 | JSON을 내보내는 앱이 없을 때만 [미정]. PC에서 읽을 방법(휠이 있는 패키지)을 먼저 확인 |
 | RoomPlan `CapturedRoom` 한 방 JSON | 됨 | 안 됨. 방마다 좌표가 다름 | 쓰지 않음 |
 | 점구름만 주는 스캔 앱 | 안 됨. 벽·문을 뽑는 일이 커짐 | 앱마다 다름 | 쓰지 않음 |
 
@@ -98,11 +105,24 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 - 긴 복도(학교 복도 수십 m)를 방 하나로 스캔할 수 있는지. Apple 연구 글은 방 크기 상한을 15m×15m로 적는다. 복도는 구간을 나눠 여러 "방"으로 스캔한다(4.1). 이렇게 하면 긴 복도 나누기(4.5)도 스캔 단계에서 대부분 끝난다.
 - 계단실을 방으로 스캔할 수 있는지.
 
-**스캔 앱을 구하는 길** (10절 미결정 U1):
-- RoomPlan은 앱이 아니라 iOS 개발 도구다. 내보내기를 하려면 앱이 필요하다.
-- 길 1 (권함): Apple 예제 "Scanning the rooms of a single structure"를 거의 그대로 빌드한 작은 앱. 여러 방 스캔 → 합치기 → `JSONEncoder`로 저장 → 공유(AirDrop·파일 앱)만 한다. Mac과 Xcode가 필요하다.
-- 길 2: `CapturedStructure` JSON을 내보내는 기존 앱. 확인된 앱이 없다. 찾으면 5.1의 칸이 그대로 나오는지 표본으로 확인한 뒤 쓴다.
-- 길 3 (대비): 스캔기를 못 구하면 편집기에서 빈 초안에 구역·문을 손으로 그린다(4.5의 "새로 그리기"). 정확도 근거가 약해지므로 시연용 대비로만 둔다.
+**스캔 앱을 구하는 길 (결정 X4)**: LiDAR 기기는 있고 Mac은 없다. 스캔 앱을 빌드하지 않는다.
+- 길 1: App Store의 기존 RoomPlan 앱 중 방 구조를 파일(JSON 또는 USDZ)로 내보내는 것을 고른다. 고른 앱의 내보내기 형식이 곧 I1이다.
+- 길 2 (대비): 조건에 맞는 앱이 없으면 편집기에서 빈 초안에 구역·문을 손으로 그린다(4.5의 "새로 그리기"). 시연용이다.
+
+**앱 조사 항목** (조사 결과는 아직 없다)
+
+| # | 확인할 것 | 통과 |
+| --- | --- | --- |
+| 1 | 여러 방을 한 좌표계로 찍는가 | 방을 나눠 찍어도 한 파일에서 위치가 이어짐 |
+| 2 | 내보내기 형식 | JSON 우선, 아니면 USDZ |
+| 3 | 남는 정보 | 벽 선분, 방 윤곽, 문·통로의 위치·폭·높이·문짝 유무, 바닥 높이, 단위 m |
+
+설명만으로 확정하지 않는다. 실제 기기로 찍은 표본으로 확인한다.
+
+> **수정 요약**
+> - X4에 맞춰 "Apple 예제로 작은 앱 빌드"(Mac·Xcode 필요) 길을 뺐다.
+> - USDZ를 "쓰지 않음"에서 조건부로 바꿨다. INTERFACES I1이 USDZ도 허용한다.
+> - 앱 조사 항목 3개를 더했다.
 
 ## 4. 동작
 
@@ -264,8 +284,11 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 | 편집 중 | A·B 정함 | 모든 편집, 자동 검사 |
 | 검사 중 | 검사 요청을 보냄 | 편집은 계속. 응답이 오면 그 요청 이후 편집이 없을 때만 결과를 반영한다 |
 | 올리는 중 | 올리기를 누름 | 편집 잠금 |
-| 올림 | 201 응답 | 편집 계속(다음 버전 준비) |
+| 올림 | `POST /maps` 성공 응답 `{floor_map_id, version}` | 편집 계속(다음 버전 준비) |
 | 서버 끊김 | 요청 실패 | 편집과 자동 저장은 계속. 검사·올리기 꺼짐, 다시 연결되면 자동 검사 |
+
+> **수정 요약**
+> - "201 응답"을 I3의 성공 응답 모양으로 바꿨다. INTERFACES는 상태 코드를 정하지 않았다.
 
 ## 5. 데이터 형식과 설정 키
 
@@ -283,6 +306,10 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 
 - 위 칸 이름은 Apple 문서의 속성 이름이다. JSON 안의 실제 키 이름과 중첩 모양은 첫 실제 표본으로 확정해 `contracts/examples/scan/`에 둔다(10절 U2).
 - `window`와 곡면 벽(`curve`)은 읽지 않는다. 곡면 벽은 양 끝점을 잇는 직선으로 본다.
+
+> **수정 요약**
+> - 아래 칸은 앱이 `CapturedStructure` JSON을 그대로 내보낼 때의 것이다. 앱을 고르기 전이므로 [미정]이며, 첫 표본으로 고친다.
+> - 0단계 전에 손으로 만드는 표본은 "칸 이름 가정"이라고 파일 옆에 적는다.
 
 ### 5.2 I2 맵 초안 (`floor_map_draft.schema.json`)
 
@@ -318,6 +345,9 @@ I1 필수 항목을 얻는 방법은 다음과 같다(I1 표).
 | `notes[]` (더함) | `{code, message_ko, target}` | 변환 알림(5.3). `target`은 `z_`/`e_`/`w_`/`c_` ID 또는 null |
 | `objects`, `npcs`, `checks` | 빈 배열 | |
 | `fire` | `null` | `floor_map`의 `fire`는 `origin_zone`이 필수라 초안에서는 null로 둔다 |
+
+> **수정 요약**
+> - 본문은 원문 그대로다. INTERFACES I2에 이름이 없는 안쪽 칸(`source`의 `device`·`os`·`file_sha256`·`story`, `walls[]`·`corners[]`·`notes[]`·`hints[]`의 하위 칸)은 스키마를 만들기 전에 D의 확인을 받는다(11절 M1).
 
 ### 5.3 변환 절차 (I1 → I2)
 
@@ -410,7 +440,7 @@ cos = dz / L,  sin = dx / L
 | 파일 | 어떻게 |
 | --- | --- |
 | `contracts/schemas/floor_map.schema.json` | I3 안의 `floor_map` 모양 그대로 |
-| `contracts/schemas/scenario.schema.json` | I3 안의 `scenarios[]` 모양 그대로(선택 칸 `title`, `lighting`만 더함, INTERFACES I3) |
+| `contracts/schemas/scenario.schema.json` | I3 안의 `scenarios[]` 모양 그대로(선택 칸 `title`, `lighting`은 D가 0단계에서 더함) |
 | `contracts/tools/ref_floor_map.py` | 서버가 부르는 검사. 편집기는 따로 구현하지 않는다. `polygon_area`, `contains`, `DECIMALS`는 변환기·기준 구현이 가져다 쓴다 |
 | `contracts/examples/floor_map.demo_3f.json` | 편집기 "다시 열기 → 그대로 내보내기" 시험 표본(8절) |
 | `unity/Assets/FireDrill/Core/FloorMap/FloorMapLabels.cs` | 한국어 이름표. 편집기 JS에 같은 말을 둔다 |
@@ -425,7 +455,6 @@ cos = dz / L,  sin = dx / L
 
 | 파일 | 내용 |
 | --- | --- |
-| `contracts/schemas/floor_map_draft.schema.json` | I2 (5.2) |
 | `server/app/mapdraft/__init__.py`, `__main__.py` | 변환 진입점, 명령줄 |
 | `server/app/mapdraft/readers/roomplan.py` | I1 읽기 |
 | `server/app/mapdraft/build.py` | 5.3의 5~13단계 |
@@ -433,16 +462,31 @@ cos = dz / L,  sin = dx / L
 | `server/app/static/map_editor.html`, `server/app/static/map_editor/*.js` | 편집기(`api.js`, `api_fake.js`, `geom.js`, 탭별 모듈) |
 | `server/app/static/map_editor/test.html` | 브라우저에서 여는 편집기 시험 페이지(8절) |
 | `server/tests/test_mapdraft.py`, `server/tests/test_to_building.py` | 변환기·기준 구현 시험 |
+| `server/app/mapdraft/check.py` | 서버 길이 생기기 전의 검사 명령(8.2) |
 | `contracts/examples/scan/*.json`, `contracts/examples/floor_map_draft.*.json` | 표본(8절) |
-| (U1 길 1이면) `tools/ios-scan/` | Swift 스캔 앱. Apple 예제 기반 |
 
 ### 6.3 바꿀 것 (다른 계층에 요청)
 
-| 파일 | 바꿀 점 | 맡는 계층 |
+**L1이 직접 고치는 것**
+
+| 파일 | 바꿀 점 | 때 |
 | --- | --- | --- |
-| `contracts/tools/ref_floor_map.py` | `(path, code, level, message)`를 돌려준다. 새 검사 code는 INTERFACES I3 목록 | L2 (계약) |
-| `server/app/factory.py` | `/maps/validate`, `/maps`, `/maps/draft`, `/maps/authoring-kit`, `/maps/editor` | L2 |
-| `contracts/schemas/scenario.schema.json` | 선택 칸 `title`, `lighting` (INTERFACES I3) | L2·L5 (계약) |
+| `contracts/tools/ref_floor_map.py` | `(path, code, level, message)`를 돌려준다. 새 검사 code는 INTERFACES I3 목록. L2와 함께 본다 | 0단계 뒤 |
+
+**다른 담당에게 요청하는 것**
+
+| 파일 | 바꿀 점 | 담당 |
+| --- | --- | --- |
+| `contracts/schemas/floor_map_draft.schema.json` | 새로 (I2, 5.2) | D |
+| `contracts/schemas/map_bundle.schema.json`, `map_issue` 형식 | 새로 (I3) | D |
+| `contracts/schemas/scenario.schema.json` | 선택 칸 `title`, `lighting` | D |
+| `server/app/factory.py` | `/maps/validate`, `/maps`, `/maps/draft`, `/maps/authoring-kit`, `/maps/editor` 등록 | L2 (A) |
+
+> **수정 요약**
+> - `ref_floor_map.py`를 "다른 계층에 요청"에서 L1 담당으로 옮겼다(TEAM.md 3절).
+> - 초안 스키마를 6.2의 "L1이 새로 만드는 것"에서 빼고 D 요청으로 옮겼다. 계약 스키마는 D 담당이다.
+> - 빌드하지 않는 Swift 앱(`tools/ios-scan/`)을 6.2에서 빼고, 8.2가 쓰는 `check.py`를 6.2에 넣었다.
+> - settings의 수치는 `scan.*`, `editor.*` 키로 둔다(5.6).
 
 ### 6.4 버릴 것 (맵 제작 용도로는 더 쓰지 않음)
 
@@ -454,6 +498,30 @@ cos = dz / L,  sin = dx / L
 | `unity/Assets/FireDrill/Platform/Mobile/Instructor/FloorMapStore.cs` | 폰 안 임시본·교체 저장. 맵 원본은 서버(I3·I4)가 된다 |
 | `mobile_instructor.json`의 `ceilingStep`, `handHeightMin`, `handHeightMax` | 폰 등록 전용 값 |
 | `FloorMapScenario.cs`의 "템플릿 + 맵 → 시나리오" 실행 시 생성 | 시나리오가 묶음에 실려 온다. 폰은 이 클래스를 쓰지 않는다(INTERFACES I14). 규칙은 편집기 기본값으로만 남는다 |
+
+### 6.5 작업 단위와 순서
+
+0단계 확인(2026-12-17, `origin/v2/main` 6dbe4a5): `floor_map_draft`, `map_bundle` 스키마가 **없다**. 그래서 경계 코드는 만들지 않는다.
+
+| 때 | 단위 | 내용 | I | 시험 |
+| --- | --- | --- | --- | --- |
+| 0단계 전 | E0-1 | RoomPlan 앱 조사(3.1) | I1 | 조사 항목 3개 |
+| | E0-2 | 우리 건물 한 층 표본 스캔 파일 | I1 | JSON 읽기, 방 연결·문 위치 점검 |
+| | E0-3 | 편집기 뼈대(가짜 데이터) | I2 | `?fake=1`, `test.html` |
+| 0단계 뒤 | E1 | 스캔 읽기 | I1 | pytest |
+| | E2 | 변환기: 표본 → I2 초안 | I1, I2 | 기대 초안, 12/08 회귀, 결정성 |
+| | E3 | 검사 code·level | I3 | pytest |
+| | E4 | A·B 좌표 변환 | I2, I3 | Python·JS 결과 비교 |
+| | E5 | `/maps/validate` 붙이기 | I3 | 가짜 API, 이후 실제 서버 |
+| | E6 | 구역·문 편집 | I2 | `test.html` |
+| | E7 | 배치·시나리오 | I3 | 데모 맵 다시 열기 |
+| | E8 | 올리기·다시 열기, 초안 요청 | I2, I3, I4 | 가짜 API, 이후 실제 서버 |
+
+- 단위마다 시험하고 9절에 채운 것을 적는다. 커밋은 단위마다 한다.
+- 푸시와 PR은 사람이 하라고 할 때 한다.
+
+> **수정 요약**
+> - 새 절이다. 0단계 확인 결과와 6절을 나눈 작업 단위(I번호, 시험 방법)를 더했다.
 
 ## 7. 오류 처리
 
@@ -514,24 +582,33 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 | 편집기 화면 | 브라우저 창에서 `?fake=1`로 4.4~4.9를 차례로 함 | 모든 문제가 한국어로 보이고, 누르면 맵의 그 대상이 깜빡임 |
 | 서버와 함께 (L2가 생긴 뒤) | 실제 서버로 올림 → `GET /maps/{fm}/versions/latest`로 받음 | 받은 묶음이 보낸 묶음과 같음(서버가 붙인 칸 빼고) |
 
+> **수정 요약**
+> - 0단계 전에는 편집기 뼈대의 `?fake=1` 화면과 `test.html`, 표본 점검만 한다. 변환기·기준 구현 시험은 0단계 뒤다.
+> - 8.1의 `roomplan_min.json`과 별도로 우리 건물 한 층 표본을 만든다. 건물 치수 자료나 실제 스캔이 필요하다(10절 U10).
+
 ## 9. 검수 기준
 
-1. 실제 학교 층(출발 교실 → 복도 → 계단·출구)을 권한 스캔기로 스캔해 **파일 하나**가 나온다. 변환한 초안에 경로 위 모든 공간이 한 좌표계로 들어 있다.
-2. 초안의 문 개수와 위치가 실제와 맞는다(사람이 평면도와 대조). 빠지거나 겹친 문이 0개이거나, 남은 것은 `notes`로 표시된다.
-3. 스캔한 문 폭과 방 한 변 길이를 줄자로 잰 값과 비교한 오차 평균이 5cm 이내다(목표. 실측 뒤 조정. 전체 요구는 가상 사물 오차 평균 30cm, SPEC_MOBILE 4.6). 결과를 실기 기록에 남긴다.
-4. 개발자가 아닌 사람(선생님 역)이 초안에서 올리기까지 한 층을 30분 안에 끝낸다(목표).
-5. 서버 검사의 모든 문제가 한국어 문장으로 보이고, `target`이 있는 문제는 맵 위 그 대상이 표시된다. 영어 JSON 경로는 "자세히" 안에만 있다.
-6. 오류가 남은 묶음은 올릴 수 없다. 올린 묶음은 서버 검사를 통과하고, 폰(L4)이 그 맵으로 A·B 정렬을 하고 정렬에 쓰지 않은 문틀 윤곽이 실제 문에 겹친다.
-7. 편집기 JS의 좌표 변환이 기준 구현과 같다(8.3). 데모 맵 다시 열기 시험을 통과한다.
-8. 변환기 pytest가 CI(`contracts.yml`)에서 돈다.
-9. 편집기 JS와 변환기에 수치가 없다. 모두 5.6의 키로 받는다.
-10. 긴 복도가 `editor.corridor_split_len_m`보다 길면 주의가 뜨고, 나누면 두 구역과 `opening` edge가 생기고 검사를 통과한다.
+| # | 기준 | 상태 |
+| --- | --- | --- |
+| 1 | 실제 학교 층(출발 교실 → 복도 → 계단·출구)을 권한 스캔기로 스캔해 **파일 하나**가 나온다. 변환한 초안에 경로 위 모든 공간이 한 좌표계로 들어 있다. | 미착수(`v2/main` 기준) |
+| 2 | 초안의 문 개수와 위치가 실제와 맞는다(사람이 평면도와 대조). 빠지거나 겹친 문이 0개이거나, 남은 것은 `notes`로 표시된다. | 미착수(`v2/main` 기준) |
+| 3 | 스캔한 문 폭과 방 한 변 길이를 줄자로 잰 값과 비교한 오차 평균이 5cm 이내다(목표. 실측 뒤 조정. 전체 요구는 가상 사물 오차 평균 30cm, SPEC_MOBILE 4.6). 결과를 실기 기록에 남긴다. | 미착수(`v2/main` 기준) |
+| 4 | 개발자가 아닌 사람(선생님 역)이 초안에서 올리기까지 한 층을 30분 안에 끝낸다(목표). | 미착수(`v2/main` 기준) |
+| 5 | 서버 검사의 모든 문제가 한국어 문장으로 보이고, `target`이 있는 문제는 맵 위 그 대상이 표시된다. 영어 JSON 경로는 "자세히" 안에만 있다. | 미착수(`v2/main` 기준) |
+| 6 | 오류가 남은 묶음은 올릴 수 없다. 올린 묶음은 서버 검사를 통과하고, 폰(L4)이 그 맵으로 A·B 정렬을 하고 정렬에 쓰지 않은 문틀 윤곽이 실제 문에 겹친다. | 미착수(`v2/main` 기준) |
+| 7 | 편집기 JS의 좌표 변환이 기준 구현과 같다(8.3). 데모 맵 다시 열기 시험을 통과한다. | 미착수(`v2/main` 기준) |
+| 8 | 변환기 pytest가 CI(`contracts.yml`)에서 돈다. | 미착수(`v2/main` 기준) |
+| 9 | 편집기 JS와 변환기에 수치가 없다. 모두 5.6의 키로 받는다. | 미착수(`v2/main` 기준) |
+| 10 | 긴 복도가 `editor.corridor_split_len_m`보다 길면 주의가 뜨고, 나누면 두 구역과 `opening` edge가 생기고 검사를 통과한다. | 미착수(`v2/main` 기준) |
+
+> **수정 요약**
+> - 목록을 표로 바꾸고 상태 칸을 더했다. 기준 문장은 그대로다. `v2/main`에 구현이 없어 모두 미착수다.
 
 ## 10. 미결정
 
 | # | 내용 | 권하는 쪽 / 정할 때 |
 | --- | --- | --- |
-| U1 (INTERFACES X4) | 스캔 앱을 구하는 길. Mac·Xcode가 있는지, LiDAR iPhone·iPad(iOS 17 이상)를 누가 갖고 있는지 | 길 1(Apple 예제 기반 작은 앱). 기기·Mac이 없으면 길 2를 찾고, 그것도 없으면 길 3(손으로 그리기)으로 시연한다. **사람이 기기 사정을 알려 줘야 한다** |
+| U1 (INTERFACES X4) | 어느 기존 RoomPlan 앱을 쓸지 | 3.1 조사 항목으로 고른다. 없으면 손으로 그리기 |
 | U2 | `CapturedStructure` JSON의 실제 키 이름·중첩, `dimensions` 성분 뜻, `transform` 원점 | 첫 실제 표본으로 확정하고 5.1과 표본 파일을 고친다 |
 | U3 | 학교 복도·계단실이 RoomPlan으로 잘 잡히는지(긴 복도, 유리문, 넓은 현관) | 실제 층 시험 스캔 한 번으로 확인. 안 되면 그 구간만 길 3으로 그린다 |
 | U4 | 계단을 어떻게 둘지 | 데모 맵처럼 계단실을 `exit` 구역으로 둔다. 층 사이 연결은 범위 밖 |
@@ -540,6 +617,11 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 | U7 (INTERFACES X1) | 한 맵에 시나리오 여럿 | v1은 정확히 1개 |
 | U8 | 편집기에 들어오는 인증 | 기존 기기 토큰(`?token=`)을 그대로. 편집 전용 토큰을 따로 둘지는 L2가 정한다 |
 | U9 | 안내 사진을 어디서 찍을지 | 스캔 때 같은 iPhone으로 찍거나, 현장에서 아무 카메라로 찍어 편집기에 올린다. RoomPlan은 사진을 주지 않는다 |
+| U10 | 우리 건물 표본을 무엇으로 만들지 | 실제 스캔이 우선. 없으면 평면도·치수를 받아 손으로 만든다 |
+
+> **수정 요약**
+> - U1을 X4 결정에 맞춰 앱 선정 문제로 바꿨다.
+> - U10(건물 표본 자료)을 더했다.
 
 ## 11. 인터페이스 변경 요청
 
@@ -555,6 +637,14 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 | R6 `created_at`, `device` | I3 | 5.5 |
 | R7 설정 키 | A·B 키는 `alignment.min_baseline_m`, `alignment.min_anchor_to_door_m`(`Config/mobile_runtime.json`, 서버도 읽음) | 5.6 |
 
-남은 차이: 없음.
+v1 요청에서 남은 차이: 없음.
 
-> 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. **X4로 스캔 앱을 직접 빌드하는 길(Mac·Xcode 필요)은 빠졌다.** LiDAR 기기만 있으므로 방 구조를 파일로 내보내는 기존 RoomPlan 앱을 골라 I1로 삼는다. 이 문서의 스캔 앱 빌드 내용(3·4·6절, U1)은 앱 조사 뒤 고친다.
+**확인이 필요한 것** (0단계에서 D와 정한다)
+
+| # | 경계 | 남은 점 | L1의 임시 선택 |
+| --- | --- | --- | --- |
+| M1 | I2 | INTERFACES I2에는 `source {scanner, file, scanned_at}`와 새 칸의 이름만 있다. 5.2의 더 자세한 칸을 스키마에 넣을지 | 정해지기 전에는 스키마와 변환기를 만들지 않는다. 가짜 초안에는 INTERFACES에 있는 칸만 쓴다 |
+
+> **수정 요약**
+> - "남은 차이 없음" 뒤에 I2의 하위 칸 확인 요청 M1을 더했다.
+> - X4 때문에 "나중에 고친다"던 덧붙임은 3·6·10절에 반영했으므로 지웠다.
