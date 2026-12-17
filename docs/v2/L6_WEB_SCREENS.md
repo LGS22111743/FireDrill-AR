@@ -1,7 +1,12 @@
-# L6 웹 화면 — 계층 명세서 (초안)
+# L6 웹 화면 — 계층 명세서
 
-> **상태: 초안 (2026-12-11), INTERFACES 확정안 v1에 맞춤, 사람 승인 전.** [README.md](README.md)의 결정 D1~D8과 [INTERFACES.md](INTERFACES.md) 확정안 v1을 따른다. 둘이 다르면 INTERFACES.md가 맞다. 승인 전까지 저장소의 단일 기준은 `docs/SPEC.md`다.
-> 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md) 3a(버튼 설치), 6a(훈련 중 조작), 7(훈련 끝), 10(레포트 확인)을 따른다.
+> **상태: 초안 수정본 (2026-12-17), 사람 승인 전. INTERFACES.md 확정안 v1.1에 맞췄다.** 이 문서와 [INTERFACES.md](INTERFACES.md)가 다르면 INTERFACES.md가 맞다. 결정 D1~D8은 [README.md](README.md)에 있다. 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md) 3a, 6a, 7, 10을 따른다.
+> 표기: **[제안]**은 이 문서가 처음 정하는 값이다. **[미정]**은 INTERFACES와 계약 코드에 이름이 없어 정해지기 전에는 만들지 않는 것이다. 수치는 `web.*` 설정 키로만 받는다.
+> 작업 브랜치: `v2/b-web` (`origin/v2/main`에서 땀). PR은 `v2/main`으로 낸다.
+
+> **수정 요약**
+> - 머리말을 L2 명세 형식으로 바꾸고 INTERFACES v1 → v1.1, [미정] 표기, 작업 브랜치를 적었다.
+> - 각 절 아래의 "수정 요약"이 원래 초안(커밋 6dbe4a5)에서 바뀐 곳이다. 요약이 없는 절은 원문 그대로다.
 
 ## 1. 목적과 범위
 
@@ -193,7 +198,7 @@ run이 있는 카드에 나오는 것은 다음과 같다.
 | ack 안 옴 | `routed: true`인 조작에 `buttons.ack_timeout_s` 안에 ack가 없음 | 빨강 | 같은 대상 대신 누르기 |
 | 폰이 무시함 | ack `result: ignored`. `reason`(`not_training`, `paused`, `other_run`, `unknown_target`)을 한국어로 | `not_training`·`paused`는 노랑, `other_run`·`unknown_target`은 빨강 | `unknown_target`이면 짝 확인으로 이동 |
 | 훈련이 거절함 | ack `result: rejected`. `reason`(L5가 줌, 예 `no_towel`, `already_done`)을 보임 | 노랑 (학생 행동 순서 문제일 수 있음) | 없음 |
-| 넘기지 않음 | 진행 중인 run이 있는 맵의 버튼인데 `routed: false` (이유 `device_offline`, `unpaired`, `too_old`) | 빨강 | 같은 대상 대신 누르기 |
+| 넘기지 않음 | 진행 중인 run이 있는 맵의 버튼인데 `routed: false` (이유 `device_offline`, `unpaired`, `too_old`, `ambiguous`) | 빨강 | 같은 대상 대신 누르기 |
 | 맵 잠김 | 진행 중인 run의 기기가 `connected: false`이고 상태도 `web.status_stale_s` 넘게 없음 | 빨강 | 맵 잠금 풀기 |
 | 배터리 낮음 | `battery_pct` ≤ `web.battery_low_pct` | 노랑 | 없음 |
 | 폰 연결 끊김 | 진행 중인 run의 기기가 `connected: false` | 빨강 | 없음 |
@@ -202,6 +207,10 @@ run이 있는 카드에 나오는 것은 다음과 같다.
 
 - 연타 무시(`debounced`)는 경고가 아니다. 진행 중 run이 없는 맵의 `no_active_run`도 경고가 아니다(설치 확인). 최근 조작에 회색으로만 남긴다.
 - 조건이 풀리면 경고는 다음 갱신에서 사라진다. 소리는 내지 않는다(10절 Q5).
+
+> **수정 요약**
+> - "넘기지 않음" 경고에 v1.1에서 더한 `reason: ambiguous`를 넣었다.
+> - 이 절이 읽는 칸 가운데 5.1에서 [미정]인 것(`active_run`, `last_press`, `received_at` 등)은 이름이 정해진 뒤에 만든다.
 
 ### 4.3 레포트 뷰어 (`/staff/reports`)
 
@@ -233,7 +242,7 @@ run이 있는 카드에 나오는 것은 다음과 같다.
 | 최근 훈련 | 날짜·시각, 맵 이름·버전 |
 | 결과 | 탈출 성공·구조됨·실패·시간 초과·중단·진행 중(`ended_at: null`)·평가 없음(`outcome: null`) |
 | 총점 | `total_pct`. 평가가 없으면 "-" |
-| 표시 | `server_check_status`가 `mismatch`면 "서버 재계산 다름", `missing_events`면 "서버 기록 모자람", `error`면 "서버 재계산 오류". `staff_input_count`가 0보다 크면 "대신 누르기 n회" |
+| 표시 | `server_check_status`가 `mismatch`면 "서버 재계산 다름", `missing_events`면 "서버 기록 모자람", `error`면 "서버 재계산 오류", `pending`이면 "서버 재계산 중". `closed_by`가 있으면 닫힌 이유. `staff_input_count`가 0보다 크면 "대신 누르기 n회" |
 
 - 취소된 run(`cancelled`)은 서버가 목록에서 뺀다. 그래서 훈련 횟수는 RUN_START가 있었던 run만 센다.
 - 줄을 누르면 최근 run의 상세로 간다. 줄 끝 [이전 기록]을 펴면 그 학생의 다른 run이 나온다.
@@ -251,7 +260,7 @@ run이 있는 카드에 나오는 것은 다음과 같다.
 - 서버가 닫은 run(`closed_by`)이면 결과 밑에 이유를 적는다: `stale` "신호가 끊겨 서버가 닫음", `replaced` "같은 폰이 새 훈련을 시작해 닫힘", `staff` "교관이 맵 잠금을 풀어 닫힘".
 - 총점(크게).
 - 알림 줄(해당할 때만):
-  - **서버 재계산** (`server_check.status`): `match`면 표시하지 않는다. `mismatch`면 노란 띠 "서버 재계산과 다름", 펴면 `diff`를 항목별 "폰 / 서버"로 보여 준다. `missing_events`면 "서버에 이벤트가 다 오지 않아 비교하지 못함", `error`면 "서버 재계산 오류". 어느 경우든 "점수는 폰 결과가 정본입니다"를 적는다(I9).
+  - **서버 재계산** (`server_check.status`): `match`면 표시하지 않는다. `mismatch`면 노란 띠 "서버 재계산과 다름", 펴면 `diff`를 항목별 "폰 / 서버"로 보여 준다. `pending`이면 "서버 재계산 중", `missing_events`면 "서버에 이벤트가 다 오지 않아 비교하지 못함", `error`면 "서버 재계산 오류". 어느 경우든 "점수는 폰 결과가 정본입니다"를 적는다(I9).
   - **선생님 대신 누르기 n회**: 펴면 `staff_inputs`(시각 t, 대상 이름, 남은 이벤트)를 보여 준다.
   - **버튼 기록**: 펴면 `button_log`(시각, 대상, 출처, 넘김 여부·`reason`, ack `result`·`reason`, `latency_ms`)를 표로 보여 준다. 학생이 버튼을 눌렀는데 반영되지 않은 경우를 되짚을 때 쓴다.
   - **기본 문장 사용**: `report_text.fallback_used == true`이면 "LLM 대신 기본 문장"을 작게 적는다.
@@ -299,119 +308,70 @@ run이 있는 카드에 나오는 것은 다음과 같다.
 - 요약에는 학번을 쓰지 않는다. 반 전체가 봐도 된다.
 - 막대를 누르면 학생 탭으로 가서 그 항목 등급으로 거른다(상세를 학생 수만큼 부르지 않고, 목록의 `grades` 칸을 쓴다).
 
+> **수정 요약**
+> - 재계산 중(`pending`) 표시를 목록과 상세에 더했다(v1.1 N2).
+> - 목록에 `closed_by`가 들어오므로 학생 표에서 닫힌 이유를 보인다(v1.1 N6).
+
 ## 5. 데이터 형식과 설정 키
 
 ### 5.1 L6가 쓰는 응답 모양 (I11)
 
-이름과 모양은 INTERFACES v1 I11·I5·I6·I12를 따른다. 아래는 L6가 읽는 칸만 모은 것이다. 모든 응답에 `schema_version`과 `server_time`(ISO 8601)이 있다(공통 규칙). 시각은 모두 서버 시각이다.
+INTERFACES v1.1 또는 지금 저장소 코드에 **이름이 있는 칸만** 적는다. 나머지는 [미정]이며 11절 M1에서 정한다. 시각은 모두 서버 시각이다. 모든 JSON에는 `schema_version`, 화면이 "n초 전"을 내는 응답에는 `server_time`이 있다(공통 규칙).
 
-**조작 기록 한 건 (`press`)**: `presses[]`와 `last_press`가 같은 모양이다.
-```
-{ "press_id": "p_...", "source": "button" | "staff", "button_id": "btn_ext1" | null,
-  "target_id": "o_ext_1", "received_at": "...",
-  "routed": true,
-  "reason": null | "unpaired" | "no_active_run" | "debounced" | "device_offline" | "too_old",   // I5
-  "ack": null | { "result": "applied" | "ignored" | "rejected",                                   // I6
-                  "reason": null | "...", "t": 12.3 | null, "received_at": "..." } }
-```
-- `ack: null`이고 `routed: true`이면 아직 ack가 없는 것이다. `server_time − received_at`이 `buttons.ack_timeout_s`를 넘으면 L6가 "ack 안 옴"으로 본다.
-- `routed: false`이면 ack를 기다리지 않는다.
-- `ack.received_at`은 서버가 ack를 받은 시각이다. 이름은 11절 N1.
-
-`GET /staff/runs/active` (맵마다 한 줄, run 없는 맵도 넣음)
-```
-{ "schema_version": 1, "server_time": "...",
-  "maps": [
-    { "floor_map_id": "fm_3f", "name": "본관 3층", "latest_version": 4,
-      "active_run": null | {
-        "run_id": "...", "session_id": "...", "participant_code": "2-3-15",
-        "device_id": "phone-01", "floor_map_version": 4, "scenario_id": "s_day",
-        "attempt": 1, "started_at": "...",
-        "presses": [ press, ... ] } } ] }      // 새것부터, web.recent_presses_n개
-```
-- `active_run`의 학번·기기·시작 시각은 폰이 409 `map_busy`로 받는 `busy {run_id, device_id, participant_code, started_at}`와 같은 값이다. 그래서 폰 화면의 "맵 사용 중"과 교관 화면의 카드를 맞춰 볼 수 있다(4.2 A).
-
-`GET /staff/buttons` (신호가 없던 버튼도 넣음)
-```
-{ "schema_version": 1, "server_time": "...",
-  "buttons": [
-    { "button_id": "btn_ext1",
-      "pairs": [ { "floor_map_id": "fm_3f", "target_id": "o_ext_1", "label": "소화기1",
-                   "in_latest_version": true } ],
-      "last_seen_at": "..." | null, "boot": 12 | null, "battery_pct": 87 | null,
-      "rssi": -55 | null, "fw": "1.0.2" | null,
-      "last_press": null | press } ] }
-```
-
-`GET /staff/devices` (있음, 칸 추가): `devices[]`에 `kind: "phone" | "web"`, `status`에 선택 칸 `phase`(I12의 11값).
-
-| 요청 | 응답 | L6가 보이는 오류 |
+| 요청 | 이름이 정해진 칸 | [미정] |
 | --- | --- | --- |
-| `POST /staff/press {floor_map_id, target_id}` | `{schema_version, routed, press_id, reason?}` | 404 맵 없음, 422 `unknown_target` |
-| `POST /staff/runs/{rid}/close` | `{schema_version, ok}` | 404 run 없음, 이미 닫힌 run이면 오류 `message` (11절 N3) |
-| `PUT /maps/{fm}/buttons/{button_id} {target_id, label}` | `{schema_version, ok, ...}` | 404 맵 없음, 422 `unknown_button`·`unknown_target` |
-| `DELETE /maps/{fm}/buttons/{button_id}` | `{schema_version, ok}` | 404 |
-| `GET /staff/ui-config` | `{schema_version, web: {...5.3...}, buttons: {ack_timeout_s}}` | 404면 화면을 그리지 않음(7절) |
+| `GET /staff/runs/active` | 맵마다 한 줄(run 없는 맵도), 최근 조작 `presses[]` | 맵·run을 담는 칸 이름 전부 |
+| 조작 한 건 | `press_id`, `source`, `target_id`, `routed`, `reason`, ack `result`·`reason`, `ack_received_at` | 누른 시각, `button_id`, `ack_received_at`이 놓이는 자리 |
+| `GET /staff/buttons` | `pairs[]`, `boot`, 마지막 누름과 ack | 버튼 ID·마지막 신호 시각·배터리·마지막 누름의 칸 이름 |
+| `GET /staff/devices` | `devices[]`: `device_id`, `connected`, `status`, `status_age_s`(지금 코드), `kind`, `phase` | 없음 |
+| `POST /staff/press {floor_map_id, target_id}` | `{routed, press_id, reason?}` | 없음 |
+| `POST /staff/runs/{rid}/close` | `{ok, run_id, closed_by}`. 404 `not_found`, 409 `run_not_active` | 없음 |
+| `PUT`·`DELETE /maps/{fm}/buttons/{button_id}` | 요청 `{target_id, label}`. 오류 `unknown_button`, `unknown_target` | 성공 응답의 칸 |
+| `GET /staff/ui-config` | `web.*`, `buttons.ack_timeout_s` | JSON에 담는 중첩 모양 |
+
+- `routed: false`의 `reason`: `unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`, `ambiguous`(I5).
+- ack `result`: `applied`, `ignored`, `rejected`(I6).
+- `routed: true`인데 `buttons.ack_timeout_s` 안에 ack가 없으면 "ack 안 옴"이다.
+
+> **수정 요약**
+> - `ack.received_at` → `ack_received_at` (v1.1 N1).
+> - close 응답 `{schema_version, ok}` → `{ok, run_id, closed_by}`와 오류 code (v1.1 N3).
+> - `reason`에 `ambiguous`를 더했다.
+> - 원문의 JSON 예시는 L6가 지은 이름이 섞여 있고 L2 명세와도 달라, 이름이 확인된 칸의 표로 바꿨다.
 
 ### 5.2 L6가 쓰는 응답 모양 (I10)
 
 `GET /reports?participant=&floor_map_id=&from=&to=`
+
 ```
 { "schema_version": 1, "server_time": "...",
-  "reports": [   // started_at 새것부터
-    { "run_id": "...", "participant_code": "2-3-15",
-      "floor_map_id": "fm_3f", "floor_map_version": 4, "scenario_id": "s_day", "attempt": 1,
-      "started_at": "...", "ended_at": "..." | null,
-      "outcome": "escaped" | ... | null, "total_pct": 72 | null,
-      "grades": { "alert": "good", "door_check": "na", ... } | null,
-      "staff_input_count": 1,
-      "server_check_status": "match" | "mismatch" | "missing_events" | "error" | null } ] }
+  "reports": [
+    { "run_id", "participant_code", "floor_map_id", "floor_map_version", "scenario_id", "attempt",
+      "started_at", "ended_at", "outcome", "total_pct", "grades", "staff_input_count",
+      "server_check_status", "closed_by" } ] }
 ```
-- `participant`는 `G-`, `G-C-`, `G-C-N` 세 모양만 쓴다(I10).
-- `cancelled` run(RUN_START 전에 취소)은 목록에 없다. 진행 중(`active`), 끝남(`finished`), 닫힘(`closed`) run은 있다.
-- 평가가 없으면 `outcome`, `total_pct`, `grades`가 `null`이다. 닫힌 run이 대개 이렇다.
-- `ended_at: null`은 진행 중이다.
-- `server_check_status: null`은 평가가 없어 비교하지 않은 것으로 본다(11절 N2).
+- `participant`는 `G-`, `G-C-`, `G-C-N` 세 모양만 쓴다.
+- `server_check_status`: `match`, `mismatch`, `missing_events`, `error`, `pending`, 평가가 없으면 `null`.
+- 평가가 없으면 `outcome`, `total_pct`, `grades`는 `null`이다. `closed_by`는 `stale`, `replaced`, `staff` 또는 `null`이다. `cancelled` run은 없다.
 
 `GET /reports/{run_id}`
+
 ```
 { "schema_version": 1, "server_time": "...",
-  "run": { "run_id", "session_id", "participant_code", "device_id",
-           "floor_map_id", "floor_map_version", "scenario_id", "attempt",
-           "started_at", "ended_at", "outcome",
-           "abort": null | { "by": "trainee" | "staff" | "system", "reason": "..." },
-           "closed_by": null | "stale" | "replaced" | "staff" },
-  "evaluation": { ...evaluation_result.schema.json... } | null,
-  "items_meta": [ { "id": "door_check", "name": "문 손잡이 확인", "weight": 10, "mvp": true,
-                    "guideline": "..." } ],
-  "report_text": null | { "summary": "...", "items": [ {id, good, improve, guideline} ],
-                          "model": "...", "fallback_used": false },
-  "path": [ [t, x, z, zone], ... ],
-  "staff_inputs": [ { "t": 41.2, "target_id": "o_ext_1", "event": "PICKUP", "press_id": "p_..." } ],
-  "button_log": [ { ...press..., "latency_ms": 310 | null } ],
-  "server_check": null | { "status": "match" | "mismatch" | "missing_events" | "error",
-                           "diff": [ { "path": "items[3].grade", "phone": "good", "server": "normal" } ] } }
+  "run": { ..., "abort": {"by", "reason"} | null, "closed_by" },
+  "evaluation", "items_meta", "report_text": { ..., "fallback_used" },
+  "path": [ [t, x, z, zone], ... ], "staff_inputs", "button_log", "server_check": {"status", "diff"} | null }
 ```
-- `closed_by`가 있으면 run은 서버가 닫은 것이다. `stale`은 신호가 `runs.stale_s` 동안 없어서, `replaced`는 같은 기기가 새 run을 만들어서, `staff`는 교관이 맵 잠금을 풀어서다.
-- 닫힌 뒤 늦게 온 finish가 있으면 `evaluation`과 `outcome`이 채워져 있다(I12). 그때도 `closed_by`는 남는다.
-- `items_meta`는 서버의 `evaluation.json`에서 온다. 항목 이름과 행동요령을 웹에 따로 두지 않는다.
-- `button_log`는 그 run으로 간 누름(버튼·교관)과 ack, 지연이다. `latency_ms`는 L2가 재는 "서버가 받음 → ack" 길이로 본다.
-- `server_check: null`은 아직 비교하지 않았거나 평가가 없는 것이다.
+- `evaluation`은 `evaluation_result.schema.json`, `report_text`의 `summary`·`items[]`는 `server/app/schemas.py`의 `ReportText`를 따른다.
+- [미정]: `items_meta`, `staff_inputs`, `button_log`, `diff`의 하위 칸 이름.
 
-`GET /reports/summary?participant=&floor_map_id=&basis=latest|all` (+ `from`, `to`, 11절 N4)
-```
-{ "schema_version": 1, "server_time": "...", "basis": "latest",
-  "student_count": 28, "run_count": 28, "floor_map_ids": ["fm_3f"],
-  "outcomes": { "escaped": 20, "rescued": 1, "failed": 3, "timeout": 2, "aborted": 2 },
-  "total_pct": { "avg": 68.4, "min": 20, "max": 100 },
-  "items_meta": [ ... ],
-  "items": [ { "id": "door_check", "graded_n": 24, "na_n": 4,
-               "avg_ratio": 0.42, "good_n": 8, "normal_n": 4, "poor_n": 12 } ],
-  "most_missed": [ "door_check", "nose_mouth", "low_posture" ] }
-```
-- `basis=latest`는 학생마다 마지막 run만 센다(I10). 해당 없음은 평균에서 빼고 `graded_n`, `na_n`을 준다.
-- `avg_ratio`는 해당 run들의 `points / max` 평균이다. `most_missed`는 `poor_n / graded_n`이 큰 순이다. 계산은 서버가 한다. L6는 그리기만 한다.
-- 평가가 없는 run은 `outcomes`에도 항목 평균에도 넣지 않는 것으로 본다(서버가 정함).
+`GET /reports/summary?participant=&floor_map_id=&from=&to=&basis=latest|all`
+- 정해진 것: 항목별 평균, 가장 많이 놓친 항목, 결과별 인원, 항목마다 `graded_n`, `na_n`. 거르기는 목록과 같다.
+- [미정]: 나머지 칸 이름과 "가장 많이 놓친"의 순서 기준.
+
+> **수정 요약**
+> - `server_check_status`에 `pending`, 목록에 `closed_by`, 요약에 `from`·`to`를 넣었다(v1.1 N2, N4, N6).
+> - INTERFACES에 없는 하위 칸(`avg_ratio`, `student_count`, `latency_ms` 배치 등)은 [미정]으로 뺐다.
 
 ### 5.3 설정 키
 
@@ -438,7 +398,10 @@ L6의 수치는 모두 서버 설정(`server/app/settings.py`, 환경 변수)에
 
 ack를 기다리는 시간은 `web.*`가 아니라 서버의 `buttons.ack_timeout_s`(L2, L6 공용, v1 설정 키)를 쓴다. 서버가 같은 값으로 ack 기록을 다루기 때문이다.
 
-`GET /staff/ui-config` 응답: `{schema_version, web: {staff_poll_s, ...}, buttons: {ack_timeout_s}}`(11절 N5). 키를 빠뜨리면 그 기능은 끄고 화면 위에 "설정 빠짐: 키 이름"을 띄운다. 코드 안에 대신 쓸 값을 두지 않는다.
+`GET /staff/ui-config`는 `web.*`와 `buttons.ack_timeout_s`를 준다. JSON 모양은 [미정]이다(11절 M1). 키를 빠뜨리면 그 기능은 끄고 화면 위에 "설정 빠짐: 키 이름"을 띄운다. 코드 안에 대신 쓸 값을 두지 않는다.
+
+> **수정 요약**
+> - INTERFACES가 정하지 않은 응답 중첩 모양을 [미정]으로 바꿨다. 키 목록은 그대로다.
 
 ### 5.4 화면 글자 (`labels_ko.js`)
 
@@ -473,6 +436,27 @@ ack를 기다리는 시간은 `web.*`가 아니라 서버의 `buttons.ack_timeou
 - `server/app/static/`에는 지금 `staff.html` 하나뿐이다. 다른 정적 파일은 없다.
 - `/staff` 주소는 AGENTS.md "요원 화면" 명령과 같게 둔다. 주소는 바꾸지 않는다.
 
+### 6.1 작업 단위와 순서
+
+0단계 확인(2026-12-17, `origin/v2/main` 6dbe4a5): `server/app/schemas.py`에 I10·I11 v2 모델이 **없다**. 그래서 실제 API는 연결하지 않고 8절의 가짜 응답으로 뼈대를 만든다.
+
+| 단위 | 내용 | I | 시험 | [미정]에 막힘 |
+| --- | --- | --- | --- | --- |
+| W1 | 공통(토큰, 설정, 글자), 가짜 서버 | I11 | `selftest.html` | 설정 JSON 모양 |
+| W2 | 기기 카드, 비상 중단 | I11 | `idle`, `bad_token`, `offline` | 없음 |
+| W3 | 반 목록·학생 표 | I10 | `class` | 없음 |
+| W4 | 맵 카드, 버튼 표 | I4, I11 | `idle`, `running` | 있음 |
+| W5 | 경고 | I11 | `alerts`, `busy` | 있음 |
+| W6 | 잠금 풀기, 대신 누르기, 짝 관리, 설치 확인 | I11 | `busy`, `install`, `old_server` | 있음 |
+| W7 | 레포트 상세, 경로 | I4, I10 | `report_edge`, `two_versions` | 일부 |
+| W8 | 반 요약, 인쇄·크게 보기 | I10 | `class` | 있음 |
+
+- W1의 설정은 모양이 정해지기 전까지 읽는 함수 한 곳에 가둔다. [제안]
+- 단위마다 시험하고 9절에 채운 것을 적는다. 커밋은 단위마다 한다. 푸시와 PR은 사람이 하라고 할 때 한다.
+
+> **수정 요약**
+> - 새 절이다. 0단계 확인 결과와 작업 단위(I번호, 시험, 막힌 곳)를 더했다. 원문의 6절 표는 그대로다.
+
 ## 7. 오류 처리
 
 | 상황 | 화면 |
@@ -485,7 +469,7 @@ ack를 기다리는 시간은 `web.*`가 아니라 서버의 `buttons.ack_timeou
 | 비상 중단 실패 (404 기기 연결 안 됨) | 카드 아래 "실패: 기기가 연결돼 있지 않습니다"(지금 동작) |
 | 대신 누르기 `routed: false` | 단추 아래 이유를 한국어로: 진행 중인 훈련 없음, 폰 연결 끊김, 연타로 무시됨, 너무 늦은 누름 |
 | 대신 누르기 422 `unknown_target` | "이 맵 버전에 없는 대상입니다". 대상 목록을 다시 만든다 |
-| 맵 잠금 풀기 실패 | 카드 아래 `message`. 이미 닫혔으면 다음 갱신에서 카드가 "대기 중"이 된다 |
+| 맵 잠금 풀기 실패 (404 `not_found`, 409 `run_not_active`) | 카드 아래 `message`. 이미 닫혔으면 다음 갱신에서 카드가 "대기 중"이 된다 |
 | 대신 누르기 요청 실패 | 단추 아래 "보내지 못함: message". 자동으로 다시 보내지 않는다(I6와 같은 이유) |
 | 짝 저장 실패 (422 `unknown_button`·`unknown_target`, 404 맵 없음) | 편집 줄 아래 `message`. 편집 줄은 닫지 않는다 |
 | 응답의 `schema_version`이 1이 아님 | 위쪽 막대에 "서버 형식이 다릅니다(버전 n)". 아는 칸만 그린다 |
@@ -496,6 +480,10 @@ ack를 기다리는 시간은 `web.*`가 아니라 서버의 `buttons.ack_timeou
 | 모르는 항목 ID, 모르는 근거 키 | 이름 대신 ID를 그대로 보인다. 빼지 않는다 |
 | 진행 중인 run의 레포트 (`ended_at: null`) | "진행 중"만 보이고 상세는 끝난 뒤에 열린다 |
 | 학번이 형식에 안 맞음 | 반 목록의 "기타"로 묶는다 |
+
+> **수정 요약**
+> - 맵 잠금 풀기 실패에 v1.1의 오류 code를 적었다.
+> - "설정 읽기 실패" 줄과 "새 API가 없음" 줄은 서로 부딪친다. `/staff/ui-config`가 없는 지금 서버에서는 화면이 안 그려져 비상 중단도 사라진다. 원문은 두고 10절 Q10에 올렸다.
 
 ## 8. 따로 시험하는 방법 (가짜 API 응답)
 
@@ -526,7 +514,7 @@ L2가 없어도 L6를 만들고 시험할 수 있어야 한다.
 | `two_versions` | 뷰어 | 같은 맵의 v1·v2 구조가 다르고, run 하나씩 각 버전 위에서 함 |
 
 **자동 시험**
-- `server/tests/test_web_fixtures.py`(pytest): 모든 가짜 응답 파일이 계약 스키마(I10의 `report_list`, `report_detail`, `report_summary`, I11의 `server/app/schemas.py` 모델, `evaluation_result.schema.json`, `map_bundle.schema.json`)를 통과하는지 본다. 그래야 가짜와 진짜가 어긋나지 않는다. CI에서 돈다.
+- `server/tests/test_web_fixtures.py`(pytest): 0단계 뒤에는 모든 가짜 응답 파일이 계약 스키마(I10의 `report_list`, `report_detail`, `report_summary`, I11의 `server/app/schemas.py` 모델, `evaluation_result.schema.json`, `map_bundle.schema.json`)를 통과하는지 본다. 그래야 가짜와 진짜가 어긋나지 않는다. CI에서 돈다.
 - 같은 파일: 가짜 서버로 `/staff`, `/staff/reports`, `/static/*.js`가 200인지, 모든 JS·CSS에 `http://`·`https://` 외부 주소가 없는지 본다.
 - `selftest.html`: 순수 함수(경고 계산, 반 묶기, 학번 앞부분, "n초 전", 좌표 변환, 경로 끊기)를 브라우저에서 돌려 PASS/FAIL을 보인다. Node 없이 돈다. AI는 내장 브라우저로 열어 결과 글자를 읽는다.
 
@@ -534,40 +522,47 @@ L2가 없어도 L6를 만들고 시험할 수 있어야 한다.
 - AI가 가짜 서버를 띄우고 장면마다 화면을 찍어 `out/screenshots/web/<장면>.png`로 남긴다. 사람이 훑어본다.
 - 실제 서버와 붙이는 시험은 L2가 생긴 뒤에 9절 E1~E4로 한다.
 
+> **수정 요약**
+> - 가짜 응답의 칸 이름은 5절의 이름만 쓴다. [미정] 칸이 필요한 장면은 정해진 뒤에 만든다.
+> - 계약 스키마 검사는 0단계 뒤에 한다. 그 전에는 `evaluation_result.schema.json`만 검사할 수 있다.
+
 ## 9. 검수 기준
 
 가짜 서버로 확인 (L2 없이)
 
-| # | 기준 |
-| --- | --- |
-| W1 | `idle`·`running`에서 맵 카드, 기기 카드, 버튼 표가 4.2대로 나온다. 학번 외에 학생을 가리키는 칸이 없다 |
-| W2 | `alerts`의 경고 아홉 가지(4.2 표에서 서버 연결 실패를 뺀 것)가 모두 경고 띠에 글자로 나오고, 조건이 풀린 다음 갱신에서 사라진다 |
-| W2b | 폰이 무시함은 `ignored`의 `reason`별로, 훈련이 거절함(`rejected`)과 따로 나온다 |
-| W2c | `busy`에서 [맵 잠금 풀기]가 확인 창 뒤 `POST /staff/runs/{rid}/close`를 보내고, 카드에 착용 단계(`phase`)가 한국어로 나온다 |
-| W3 | `install`에서 짝 있는 버튼이 눌릴 때마다 "확인됨"과 "n / m"이 늘고, 짝 없는 버튼은 따로 알린다 |
-| W4 | 대신 누르기는 두 번 눌러야 나가고, 응답의 `press_id`로 ack `result`까지 따라간다. 짝 없는 대상도 "버튼 없는 대상"에서 누를 수 있다 |
-| W5 | 짝 정하기·바꾸기·풀기가 `PUT`·`DELETE`를 보내고, 다음 갱신에 표가 바뀐다 |
-| W6 | `old_server`에서 기기 카드와 비상 중단이 동작하고, 나머지 영역은 "지원하지 않음"만 보인다 |
-| W7 | `class`에서 반 목록 → 반 → 상세 → 반 요약을 해시 주소와 뒤로 가기로 오갈 수 있다. `2-1-`이 `2-10-` 학생을 잡지 않는다 |
-| W8 | `report_edge`의 경우마다 7절 표의 문구가 나오고 화면이 깨지지 않는다 |
-| W9 | `two_versions`에서 각 run의 경로가 자기 버전의 맵 위에 그려진다 |
-| W10 | 반 요약의 막대 값이 가짜 응답의 숫자와 같다(L6가 다시 계산하지 않는다) |
-| W11 | 점수 가리기를 켜면 학생 탭에서 총점·결과가 안 보인다. 새로 고침해도 유지된다 |
-| W12 | 학번에 `<b>x</b>`를 넣은 가짜 응답이 글자 그대로 보인다(이스케이프) |
-| W13 | 외부 주소를 부르지 않는다(인터넷을 끊고 동작). JS에 시간·임계값 숫자가 없다(모두 `web.*`) |
-| W14 | 주소의 `token=`이 열린 뒤 주소 막대에서 사라지고, 새로 고침해도 동작한다 |
-| W15 | `selftest.html`이 모두 PASS. `test_web_fixtures.py`가 통과 |
-| W16 | 1280×720과 1920×1080, 어두운 모드, "크게 보기", 인쇄 미리 보기에서 글자가 겹치지 않는다 |
+| # | 기준 | 상태 |
+| --- | --- | --- |
+| W1 | `idle`·`running`에서 맵 카드, 기기 카드, 버튼 표가 4.2대로 나온다. 학번 외에 학생을 가리키는 칸이 없다 | 미착수(`v2/main` 기준) |
+| W2 | `alerts`의 경고 아홉 가지(4.2 표에서 서버 연결 실패를 뺀 것)가 모두 경고 띠에 글자로 나오고, 조건이 풀린 다음 갱신에서 사라진다 | 미착수(`v2/main` 기준) |
+| W2b | 폰이 무시함은 `ignored`의 `reason`별로, 훈련이 거절함(`rejected`)과 따로 나온다 | 미착수(`v2/main` 기준) |
+| W2c | `busy`에서 [맵 잠금 풀기]가 확인 창 뒤 `POST /staff/runs/{rid}/close`를 보내고, 카드에 착용 단계(`phase`)가 한국어로 나온다 | 미착수(`v2/main` 기준) |
+| W3 | `install`에서 짝 있는 버튼이 눌릴 때마다 "확인됨"과 "n / m"이 늘고, 짝 없는 버튼은 따로 알린다 | 미착수(`v2/main` 기준) |
+| W4 | 대신 누르기는 두 번 눌러야 나가고, 응답의 `press_id`로 ack `result`까지 따라간다. 짝 없는 대상도 "버튼 없는 대상"에서 누를 수 있다 | 미착수(`v2/main` 기준) |
+| W5 | 짝 정하기·바꾸기·풀기가 `PUT`·`DELETE`를 보내고, 다음 갱신에 표가 바뀐다 | 미착수(`v2/main` 기준) |
+| W6 | `old_server`에서 기기 카드와 비상 중단이 동작하고, 나머지 영역은 "지원하지 않음"만 보인다 | 미착수(`v2/main` 기준) |
+| W7 | `class`에서 반 목록 → 반 → 상세 → 반 요약을 해시 주소와 뒤로 가기로 오갈 수 있다. `2-1-`이 `2-10-` 학생을 잡지 않는다 | 미착수(`v2/main` 기준) |
+| W8 | `report_edge`의 경우마다 7절 표의 문구가 나오고 화면이 깨지지 않는다 | 미착수(`v2/main` 기준) |
+| W9 | `two_versions`에서 각 run의 경로가 자기 버전의 맵 위에 그려진다 | 미착수(`v2/main` 기준) |
+| W10 | 반 요약의 막대 값이 가짜 응답의 숫자와 같다(L6가 다시 계산하지 않는다) | 미착수(`v2/main` 기준) |
+| W11 | 점수 가리기를 켜면 학생 탭에서 총점·결과가 안 보인다. 새로 고침해도 유지된다 | 미착수(`v2/main` 기준) |
+| W12 | 학번에 `<b>x</b>`를 넣은 가짜 응답이 글자 그대로 보인다(이스케이프) | 미착수(`v2/main` 기준) |
+| W13 | 외부 주소를 부르지 않는다(인터넷을 끊고 동작). JS에 시간·임계값 숫자가 없다(모두 `web.*`) | 미착수(`v2/main` 기준) |
+| W14 | 주소의 `token=`이 열린 뒤 주소 막대에서 사라지고, 새로 고침해도 동작한다 | 미착수(`v2/main` 기준) |
+| W15 | `selftest.html`이 모두 PASS. `test_web_fixtures.py`가 통과 | 미착수(`v2/main` 기준) |
+| W16 | 1280×720과 1920×1080, 어두운 모드, "크게 보기", 인쇄 미리 보기에서 글자가 겹치지 않는다 | 미착수(`v2/main` 기준) |
 
 실제 서버와 폰으로 확인 (L2·L3·L4가 생긴 뒤)
 
-| # | 기준 |
-| --- | --- |
-| E1 | 실제 버튼을 누르면 교관 화면에 "방금 눌림"이 `web.staff_poll_s` + `buttons.max_latency_ms` 안에 뜬다 |
-| E2 | 훈련 중 대신 누르기가 폰에 반영되고("반영됨"), 그 run의 레포트에 대신 누르기 1회가 보인다 |
-| E3 | 짝을 바꿔도 `GET /maps`의 `latest_version`이 그대로다 |
-| E3b | 폰을 끈 채 남은 run을 [맵 잠금 풀기]로 닫으면 다른 폰이 그 맵으로 409 없이 run을 만든다. 그 run의 레포트에 "교관이 맵 잠금을 풀어 닫힘"이 나온다 |
-| E4 | 비상 중단이 1초 안에 폰을 Aborted로 만든다(지금 기준 유지) |
+| # | 기준 | 상태 |
+| --- | --- | --- |
+| E1 | 실제 버튼을 누르면 교관 화면에 "방금 눌림"이 `web.staff_poll_s` + `buttons.max_latency_ms` 안에 뜬다 | 미착수(`v2/main` 기준) |
+| E2 | 훈련 중 대신 누르기가 폰에 반영되고("반영됨"), 그 run의 레포트에 대신 누르기 1회가 보인다 | 미착수(`v2/main` 기준) |
+| E3 | 짝을 바꿔도 `GET /maps`의 `latest_version`이 그대로다 | 미착수(`v2/main` 기준) |
+| E3b | 폰을 끈 채 남은 run을 [맵 잠금 풀기]로 닫으면 다른 폰이 그 맵으로 409 없이 run을 만든다. 그 run의 레포트에 "교관이 맵 잠금을 풀어 닫힘"이 나온다 | 미착수(`v2/main` 기준) |
+| E4 | 비상 중단이 1초 안에 폰을 Aborted로 만든다(지금 기준 유지) | 미착수(`v2/main` 기준) |
+
+> **수정 요약**
+> - 상태 칸을 더했다. 기준 문장은 그대로다. `v2/main`에 구현이 없어 모두 미착수다.
 
 ## 10. 미결정
 
@@ -582,20 +577,25 @@ L2가 없어도 L6를 만들고 시험할 수 있어야 한다.
 | Q7 | 교관 화면을 폰 브라우저로도 쓸까 (선생님이 학생 옆에서 들고 다님) | PC 기준으로 만들고 좁은 화면에서 깨지지 않게만 함. 폰 전용 배치는 시연 뒤 |
 | Q8 | 레포트 인쇄 양식(학생에게 나눠 줄 한 장) | 브라우저 인쇄만. 양식은 정하지 않음 |
 | Q9 | 반 목록을 서버가 묶어 줄지(`GET /reports/classes`) | 지금은 L6가 목록을 받아 묶음. 학교 규모면 충분 |
+| Q10 | `/staff/ui-config`가 없는 서버에서 새 교관 화면을 어떻게 할지 | L2가 그 경로를 만들기 전에는 `v2/main`에 합치지 않음 [제안] |
+
+> **수정 요약**
+> - Q10(지금 서버에서 비상 중단이 사라지는 문제)을 더했다.
 
 ## 11. 인터페이스 변경 요청
 
-**INTERFACES v1에 모두 반영됨.** 초안의 R1~R13과 Q1(대신 누르기 대상)은 v1 "요청 처리 결과"에서 모두 채택됐다. 이 명세서 본문은 v1의 이름과 모양을 따른다(ack `result`, `server_check.status`, `server_check_status`, `closed_by`, `phase`, `POST /staff/runs/{rid}/close`, `buttons.ack_timeout_s`).
+초안의 요청 R1~R13과 Q1은 v1에서 채택됐다. N1~N6은 v1.1에서 정해졌고 이 문서에 반영했다(N5의 JSON 모양은 M1에 남음).
 
-남은 작은 차이는 다음과 같다. 모두 v1이 이름이나 세부를 정하지 않은 곳이다. L2가 계약 파일을 쓸 때 정하면 된다.
+**새 요청** (D와 L2 담당이 INTERFACES에 정한다)
 
-| # | 경계 | 남은 점 | L6의 임시 가정 |
-| --- | --- | --- | --- |
-| N1 | I11 조작 기록의 ack | v1은 "ack(시각, `result`, `reason`)"이라고만 한다. 서버가 ack를 받은 시각의 칸 이름이 없다 | `ack.received_at` (ack 메시지의 `t`는 훈련 시각이라 따로 둔다) |
-| N2 | I10 목록 `server_check_status` | 평가가 없어 비교하지 않은 run의 값이 없다 | `null` |
-| N3 | I11 `POST /staff/runs/{rid}/close` | 응답과, 이미 끝났거나 닫힌 run을 닫을 때의 오류 code가 없다 | 응답 `{schema_version, ok}`. 오류는 `code`와 상관없이 `message`를 보인다 |
-| N4 | I10 `GET /reports/summary` | v1 표의 쿼리에 `from`·`to`가 없다. 목록에는 있다 | 요약도 `from`·`to`를 받는다. 받지 않으면 L6는 기간 필터가 요약에 안 걸린다고 화면에 적는다 |
-| N5 | I11 `GET /staff/ui-config` | v1은 "`web.*`"라고 한다. 교관 화면은 `buttons.ack_timeout_s`도 읽어야 한다(v1 설정 키 표에서 L2, L6) | 응답에 `buttons: {ack_timeout_s}`를 같이 넣는다 |
-| N6 | I10 목록 | `closed_by`가 목록에 없다. 학생 표에서 닫힌 run은 "평가 없음"으로만 보인다 | 그대로 둔다. 이유는 상세에서 본다. 필요하면 목록에 `closed_by`를 더한다 |
+| # | 경계 | 남은 점 | L2 명세 | 원래 L6 초안 |
+| --- | --- | --- | --- | --- |
+| M1-1 | I11 | 진행 중 run의 모양 | `run`, 옆에 `presses` | `active_run` 안에 `presses` |
+| M1-2 | I11 | ack 시각의 칸과 자리 (이름은 INTERFACES `ack_received_at`) | `ack.at` | `ack.received_at` |
+| M1-3 | I11 | 버튼 목록의 칸 | `online`, `state` 등 | `in_latest_version` 등 |
+| M1-4 | I10 | 반 요약 칸 이름 | `participants`, `mean_ratio` | `student_count`, `avg_ratio` |
+| M1-5 | I10 | 많이 놓친 항목 순서 | 미흡 인원수 | 미흡 비율 |
+| M1-6 | I11 | ui-config의 JSON 모양 | `web: {...}`만 적힘 | `web`, `buttons` |
 
-> 12/12: 위에 남은 차이는 INTERFACES v1.1 "v1.1에서 정한 것"에서 모두 정했다. 구현은 INTERFACES를 따른다.
+> **수정 요약**
+> - 정해진 N1~N6을 목록에서 내리고, L2 명세와 어긋나는 항목 M1을 새로 올렸다.
